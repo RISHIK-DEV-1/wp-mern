@@ -17,6 +17,7 @@ import {
 } from "react-icons/fi";
 import { LuForward } from "react-icons/lu";
 import AddContact from "./3dotMenu/AddContact";
+import RemoveContact from "./3dotMenu/RemoveContact";
 const BackIcon = () => (
   <svg
     viewBox="0 0 24 24"
@@ -52,6 +53,8 @@ export default function ChatHeader({
     useState(false);
   const [showMenu, setShowMenu] = useState(false);
 const [showAddContact, setShowAddContact] =
+  useState(false);
+const [showRemoveContact, setShowRemoveContact] =
   useState(false);
   const isOnline = onlineUsers.includes(
     String(selectedUser?._id)
@@ -112,7 +115,15 @@ const handleContactAdded = (contact) => {
       "",
   }));
 };
+/* ================= CONTACT REMOVED ================= */
 
+const handleContactRemoved = () => {
+  setSelectedUser((prev) => ({
+    ...prev,
+    isContact: false,
+    contactName: "",
+  }));
+};
 
   /*
    * Reset expanded email whenever chat changes.
@@ -292,6 +303,17 @@ const handleContactAdded = (contact) => {
                   </button>
                 )}
 
+{isContact && (
+  <button
+    type="button"
+    onClick={() => {
+      setShowMenu(false);
+      setShowRemoveContact(true);
+    }}
+  >
+    Remove contact
+  </button>
+)}
               </div>
             )}
 
@@ -314,7 +336,19 @@ const handleContactAdded = (contact) => {
           }
         />
       )}
-
+{/* ================= REMOVE CONTACT ================= */}
+{showRemoveContact && (
+  <RemoveContact
+    user={user}
+    selectedUser={selectedUser}
+    onClose={() =>
+      setShowRemoveContact(false)
+    }
+    onContactRemoved={
+      handleContactRemoved
+    }
+  />
+)}
     </div>
   );
 }

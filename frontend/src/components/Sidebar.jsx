@@ -412,192 +412,199 @@ export default function Sidebar({
 
       </div>
 
-      {/* ================= CHAT LIST ================= */}
+          {/* ================= CHAT LIST ================= */}
 
-      {loading ? (
-  <div className="sidebar-loading">
-    <span className="sidebar-spinner" />
-  </div>
-) : chats.length === 0 ? (
+      <div className="sidebar-chat-list">
 
-        <div className="sidebar-message">
-          No chats yet
-        </div>
+        {loading ? (
+          <div className="sidebar-loading">
+            <span className="sidebar-spinner" />
+          </div>
+        ) : chats.length === 0 ? (
 
-      ) : filteredChats.length === 0 ? (
+          <div className="sidebar-message">
+            No chats yet
+          </div>
 
-        <div className="sidebar-message">
-          No matching chats
-        </div>
+        ) : filteredChats.length === 0 ? (
 
-      ) : (
+          <div className="sidebar-message">
+            No matching chats
+          </div>
 
-        filteredChats.map((chat) => {
+        ) : (
 
-          const u = chat.user;
+          filteredChats.map((chat) => {
 
-          const displayName =
-            getDisplayName(u);
+            const u = chat.user;
 
-          const isOnline =
-            onlineUsers.includes(
-              String(u._id)
-            );
+            const displayName =
+              getDisplayName(u);
 
-          const isTyping =
-            typingUser === u._id;
+            const isOnline =
+              onlineUsers.includes(
+                String(u._id)
+              );
 
-          return (
-            <div
-              key={u._id}
-              className={`sidebar-chat ${
-                selectedUser?._id === u._id
-                  ? "active"
-                  : ""
-              }`}
-              onClick={() => {
+            const isTyping =
+              typingUser === u._id;
 
-                const preparedUser =
-                  prepareSelectedUser(u);
+            return (
+              <div
+                key={u._id}
+                className={`sidebar-chat ${
+                  selectedUser?._id === u._id
+                    ? "active"
+                    : ""
+                }`}
+                onClick={() => {
 
-                setSelectedUser(
-                  preparedUser
-                );
+                  const preparedUser =
+                    prepareSelectedUser(u);
 
-                localStorage.setItem(
-                  "selectedChat",
-                  JSON.stringify(
+                  setSelectedUser(
                     preparedUser
-                  )
-                );
+                  );
 
-                setUnreadCounts(
-                  (prev) => ({
-                    ...prev,
-                    [u._id]: 0,
-                  })
-                );
-              }}
-            >
+                  localStorage.setItem(
+                    "selectedChat",
+                    JSON.stringify(
+                      preparedUser
+                    )
+                  );
 
-              {/* ================= AVATAR ================= */}
+                  setUnreadCounts(
+                    (prev) => ({
+                      ...prev,
+                      [u._id]: 0,
+                    })
+                  );
+                }}
+              >
 
-              <div className="avatar-wrapper">
+                {/* ================= AVATAR ================= */}
 
-                <div className="avatar">
+                <div className="avatar-wrapper">
 
-                  {u.avatar ? (
-                    <img
-                      src={u.avatar}
-                      alt=""
-                      className="avatar-img"
-                    />
-                  ) : (
-                    displayName
-                      ?.charAt(0)
-                      .toUpperCase()
-                  )}
+                  <div className="avatar">
+
+                    {u.avatar ? (
+                      <img
+                        src={u.avatar}
+                        alt=""
+                        className="avatar-img"
+                      />
+                    ) : (
+                      displayName
+                        ?.charAt(0)
+                        .toUpperCase()
+                    )}
+
+                  </div>
+
+                  <span
+                    className={`status-dot ${
+                      isOnline
+                        ? "online"
+                        : "offline"
+                    }`}
+                  />
 
                 </div>
 
-                <span
-                  className={`status-dot ${
-                    isOnline
-                      ? "online"
-                      : "offline"
-                  }`}
-                />
+                {/* ================= CHAT INFO ================= */}
 
-              </div>
+                <div className="chat-info">
 
-              {/* ================= CHAT INFO ================= */}
+                  <div className="chat-grid">
 
-              <div className="chat-info">
+                    <h4>
+                      {displayName}
+                    </h4>
 
-                <div className="chat-grid">
+                    <small
+                      className={
+                        unreadCounts[
+                          u._id
+                        ] > 0
+                          ? "chat-time unread"
+                          : "chat-time"
+                      }
+                    >
+                      {formatTime(
+                        chat.lastMessageTime
+                      )}
+                    </small>
 
-                  <h4>
-                    {displayName}
-                  </h4>
+                    <p
+                      className={`sidebar-status ${
+                        isTyping
+                          ? "typing"
+                          : ""
+                      }`}
+                    >
 
-                  <small
-                    className={
-                      unreadCounts[
-                        u._id
-                      ] > 0
-                        ? "chat-time unread"
-                        : "chat-time"
-                    }
-                  >
-                    {formatTime(
-                      chat.lastMessageTime
-                    )}
-                  </small>
+                      {isTyping ? (
 
-                  <p
-                    className={`sidebar-status ${
-                      isTyping
-                        ? "typing"
-                        : ""
-                    }`}
-                  >
+                        "typing..."
 
-                    {isTyping ? (
+                      ) : chat.lastMessage ===
+                          "This message was deleted" ||
+                        chat.lastMessage ===
+                          "You deleted this message" ? (
 
-                      "typing..."
+                        <>
+                          <MdBlock className="sidebar-deleted-icon" />
+                          {chat.lastMessage}
+                        </>
 
-                    ) : chat.lastMessage ===
-                        "This message was deleted" ||
-                      chat.lastMessage ===
-                        "You deleted this message" ? (
+                      ) : String(
+                          chat.lastSender
+                        ) === String(
+                          user._id
+                        ) ? (
 
-                      <>
-                        <MdBlock className="sidebar-deleted-icon" />
-                        {chat.lastMessage}
-                      </>
+                        `You: ${chat.lastMessage}`
 
-                    ) : String(
-                        chat.lastSender
-                      ) === String(
-                        user._id
-                      ) ? (
+                      ) : (
 
-                      `You: ${chat.lastMessage}`
+                        chat.lastMessage
+
+                      )}
+
+                    </p>
+
+                    {unreadCounts[
+                      u._id
+                    ] > 0 ? (
+
+                      <span className="unread-count">
+                        {
+                          unreadCounts[
+                            u._id
+                          ]
+                        }
+                      </span>
 
                     ) : (
 
-                      chat.lastMessage
+                      <span></span>
 
                     )}
 
-                  </p>
-
-                  {unreadCounts[
-                    u._id
-                  ] > 0 ? (
-
-                    <span className="unread-count">
-                      {
-                        unreadCounts[
-                          u._id
-                        ]
-                      }
-                    </span>
-
-                  ) : (
-
-                    <span></span>
-
-                  )}
+                  </div>
 
                 </div>
 
               </div>
+            );
+          })
+        )}
 
-            </div>
-          );
-        })
-      )}
+      </div>
+
+    
+               
 
       {/* ================= FLOATING BUTTON ================= */}
 

@@ -32,37 +32,27 @@
 .reply-bar-left {
   display: flex;
   align-items: flex-start;
-
   gap: 10px;
-
   flex: 1;
-
   overflow: hidden;
 }
 
 .reply-icon {
   color: #00a884;
-
   font-size: 22px;
-
   margin-top: 2px;
-
   flex-shrink: 0;
 }
 
 .reply-title {
   color: #00a884;
-
   font-size: 13px;
-
   font-weight: 600;
-
   margin-bottom: 2px;
 }
 
 .reply-text {
   color: #d1d7db;
-
   font-size: 13px;
 
   white-space: nowrap;
@@ -76,7 +66,6 @@
 
 .reply-close {
   background: transparent;
-
   border: none;
 
   color: #8696a0;
@@ -91,13 +80,11 @@
   justify-content: center;
 
   cursor: pointer;
-
   transition: 0.2s;
 }
 
 .reply-close:hover {
-  background: rgba(255,255,255,0.08);
-
+  background: rgba(255, 255, 255, 0.08);
   color: white;
 }
 
@@ -120,16 +107,22 @@
   padding: 10px 12px;
 
   background: #202c33;
+
+  position: relative;
 }
+
+/* =========================
+   MESSAGE FIELD
+========================= */
 
 .message-input input {
   flex: 1;
+  min-width: 0;
 
   border: none;
   outline: none;
 
   background: #2a3942;
-
   color: white;
 
   border-radius: 10px;
@@ -144,19 +137,213 @@
 }
 
 /* =========================
-   SEND BUTTON
+   ATTACHMENT CONTAINER
 ========================= */
 
-.message-input button {
-  width: 48px;
-  height: 48px;
+.attachment-container {
+  position: relative;
+  flex-shrink: 0;
+}
+
+/* =========================
+   ATTACHMENT BUTTON
+========================= */
+
+.attachment-trigger {
+  width: 44px;
+  height: 44px;
 
   border: none;
+  border-radius: 50%;
+
+  background: transparent;
+
+  color: #aebac1;
+
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  cursor: pointer;
+
+  transition: 0.2s;
+}
+
+.attachment-trigger svg {
+  font-size: 27px;
+}
+
+.attachment-trigger:hover,
+.attachment-trigger.active {
+  background: #2a3942;
+  color: #00a884;
+}
+
+/* =========================
+   ATTACHMENT POPUP
+========================= */
+
+.attachment-popup {
+  position: absolute;
+  left: 0;
+  
+  bottom: calc(100% + 12px);
+  
+
+  width: 100%;
+   min-width: 360px;
+  box-sizing: border-box;
+
+  padding: 16px;
+
+  background: #233138;
+
+  border: 1px solid #35434a;
+  border-radius: 16px;
+
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.4);
+
+  z-index: 1000;
+
+  transform-origin: bottom left;
+
+  animation: attachmentOpen 0.2s ease;
+}
+
+@keyframes attachmentOpen {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.95);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* =========================
+   ATTACHMENT GRID
+========================= */
+
+.attachment-grid {
+  display: grid;
+
+  grid-template-columns: repeat(3, 1fr);
+
+  grid-template-rows: repeat(2, 1fr);
+
+  gap: 12px 8px;
+}
+
+/* =========================
+   ATTACHMENT OPTION
+========================= */
+
+.attachment-option {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+
+  gap: 8px;
+
+  padding: 10px 4px;
+
+  border: none;
+  border-radius: 12px;
+
+  background: transparent;
+
+  cursor: pointer;
+
+  transition: background 0.2s, transform 0.2s;
+}
+
+.attachment-option:hover {
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.attachment-option:active {
+  transform: scale(0.94);
+}
+
+/* =========================
+   ATTACHMENT ICON CIRCLE
+========================= */
+
+.attachment-icon {
+  width: 52px;
+  height: 52px;
 
   border-radius: 50%;
 
-  background: #00a884;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 
+  color: white;
+}
+
+.attachment-icon svg {
+  font-size: 25px;
+}
+
+/* Individual icon colors */
+
+.attachment-icon.gallery {
+  background: #a855f7;
+}
+
+.attachment-icon.documents {
+  background: #3988d8;
+}
+
+.attachment-icon.camera {
+  background: #e15d82;
+}
+
+.attachment-icon.location {
+  background: #16a085;
+}
+
+.attachment-icon.contacts {
+  background: #3d9cce;
+}
+
+.attachment-icon.poll {
+  background: #ed9b35;
+}
+
+/* =========================
+   ATTACHMENT LABEL
+========================= */
+
+.attachment-label {
+  color: #e9edef;
+
+  font-size: 12px;
+  font-weight: 500;
+
+  text-align: center;
+
+  white-space: nowrap;
+}
+
+/* =========================
+   SEND BUTTON
+========================= */
+
+.message-send-button {
+  width: 48px;
+  height: 48px;
+
+  flex-shrink: 0;
+
+  border: none;
+  border-radius: 50%;
+
+  background: #00a884;
   color: white;
 
   cursor: pointer;
@@ -168,11 +355,15 @@
   transition: 0.2s ease;
 }
 
-.message-input button:hover {
+.message-send-button svg {
+  font-size: 23px;
+}
+
+.message-send-button:hover {
   background: #019270;
 }
 
-.message-input button:active {
+.message-send-button:active {
   transform: scale(0.94);
 }
 
@@ -187,11 +378,46 @@
 
   .message-input {
     padding: 8px 10px;
+    gap: 5px;
   }
 
-  .message-input button {
+  .message-input input {
+    padding: 12px;
+  }
+
+  .message-send-button {
     width: 44px;
     height: 44px;
+  }
+
+  .attachment-trigger {
+    width: 40px;
+    height: 44px;
+  }
+
+ /* .attachment-popup {
+    width: 290px;
+    padding: 13px;
+
+    bottom: calc(100% + 10px);
+  }*/
+  .attachment-popup {
+  position: fixed;
+
+  left: 0;
+  right: 0;
+  bottom: 65px;
+
+  width: 100%;
+  min-width: 0;
+
+  box-sizing: border-box;
+
+  padding: 16px;
+}
+  .attachment-icon {
+    width: 48px;
+    height: 48px;
   }
 }
 
@@ -210,5 +436,39 @@
 
   .message-input input {
     font-size: 14px;
+  }
+
+/*  .attachment-popup {
+    width: 275px;
+  }*/
+
+  .attachment-grid {
+    gap: 10px 5px;
+  }
+}
+/* =========================
+   DESKTOP ATTACHMENT POPUP
+========================= */
+
+@media (min-width: 701px) {
+  .attachment-popup {
+    position: fixed;
+
+    left: 320px;
+    right: 40px;
+    bottom: 75px;
+
+    width: auto;
+    min-width: 0;
+    max-width: none;
+
+    box-sizing: border-box;
+
+    transform-origin: bottom center;
+  }
+
+  .attachment-grid {
+    width: 100%;
+    box-sizing: border-box;
   }
 }

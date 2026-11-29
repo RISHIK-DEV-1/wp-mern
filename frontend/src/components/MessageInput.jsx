@@ -1,3 +1,4 @@
+
 import React, {
   useState,
   useContext,
@@ -16,6 +17,8 @@ import {
   MdLocationOn,
   MdContacts,
   MdPoll,
+  MdDelete,
+  MdImage,
 } from "react-icons/md";
 
 import API from "../utils/axios";
@@ -38,8 +41,19 @@ export default function MessageInput({
   const [showAttachments, setShowAttachments] =
     useState(false);
 
-  const attachmentRef = useRef(null);
+  const [selectedImages, setSelectedImages] =
+    useState([]);
 
+  const [caption, setCaption] = useState("");
+
+  const [showImagePreview, setShowImagePreview] =
+    useState(false);
+
+  const [uploadingImages, setUploadingImages] =
+    useState(false);
+
+  const attachmentRef = useRef(null);
+  const imageInputRef = useRef(null);
   const typingTimeoutRef = useRef(null);
 
   /* ================= ATTACHMENT OPTIONS ================= */
@@ -83,9 +97,7 @@ export default function MessageInput({
     const handleOutsideClick = (event) => {
       if (
         attachmentRef.current &&
-        !attachmentRef.current.contains(
-          event.target
-        )
+        !attachmentRef.current.contains(event.target)
       ) {
         setShowAttachments(false);
       }
@@ -94,6 +106,10 @@ export default function MessageInput({
     const handleEscape = (event) => {
       if (event.key === "Escape") {
         setShowAttachments(false);
+
+        if (!uploadingImages) {
+          setShowImagePreview(false);
+        }
       }
     };
 
@@ -128,9 +144,169 @@ export default function MessageInput({
         handleEscape
       );
     };
-  }, []);
+  }, [uploadingImages]);
 
-  /* ================= SEND ================= */
+  /* ================= IMAGE PREVIEW URL CLEANUP ================= */
+
+  useEffect(() => {
+    return () => {
+      selectedImages.forEach((image) => {
+        URL.revokeObjectURL(image.previewUrl);
+      });
+    };
+  }, [selectedImages]);
+
+  /* ================= SELECT IMAGES ================= */
+
+  const handleImageSelection = (event) => {
+    const files = Array.from(event.target.files || []);
+
+    // Allow selecting the same image again later.
+    event.target.value = "";
+
+    if (!files.length) return;
+
+    const remainingSlots = 10 - selectedImages.length;
+
+    if (remainingSlots <= 0) {
+      alert("You can select a maximum of 10 images.");
+      return;
+    }
+
+    const validImages = [];
+
+    for (const file of files) {
+      if (
+        ![
+          "image/jpeg",
+          "image/png",
+          "image/webp",
+          "image/gif",
+        ].includes(file.type)
+      ) {
+        alert(`${file.name} is not a supported image.`);
+        continue;
+      }
+
+      if (file.size > 10 * 1024 * 1024) {
+        alert(`${file.name} exceeds the 10 MB limit.`);
+        continue;
+      }
+
+      validImages.push(file);
+    }
+
+    if (!validImages.length) return;
+
+    const availableImages = validImages.slice(
+      0,
+      remainingSlots
+    );
+
+    if (validImages.length > remainingSlots) {
+      alert("Only 10 images can be selected at once.");
+    }
+
+    const newImages = availableImages.map((file) => ({
+      file,
+      previewUrl: URL.createObjectURL(file),
+    }));
+
+    setSelectedImages((prev) => [
+      ...prev,
+      ...newImages,
+    ]);
+
+    setShowImagePreview(true);
+    setShowAttachments(false);
+  };
+
+  /* ================= REMOVE SELECTED IMAGE ================= */
+
+  const removeSelectedImage = (index) => {
+    setSelectedImages((prev) =>
+      prev.filter((_, i) => i !== index)
+    );
+  };
+
+  /* ================= CLOSE IMAGE PREVIEW ================= */
+
+  const closeImagePreview = () => {
+    if (uploadingImages) return;
+
+    setShowImagePreview(false);
+    setSelectedImages([]);
+    setCaption("");
+  };
+
+  /* ================= SEND IMAGES ================= */
+
+  const handleSendImages = async () => {
+    if (
+      !selectedImages.length ||
+      !selectedUser ||
+      uploadingImages
+    ) {
+      return;
+    }
+
+    try {
+      setUploadingImages(true);
+
+      const formData = new FormData();
+
+      formData.append("sender", user._id);
+      formData.append("receiver", selectedUser._id);
+      formData.append("caption", caption);
+
+      if (replyMessage?._id) {
+        formData.append("replyTo", replyMessage._id);
+      }
+
+      selectedImages.forEach((image) => {
+        formData.append("images", image.file);
+      });
+
+      const { data } = await API.post(
+        "/messages/images",
+        formData
+      );
+
+      // Add each returned image message to the current chat
+      // and synchronize it through the existing socket flow.
+      data.forEach((message) => {
+        onMessageSent?.(message);
+
+        socket.emit("sendMessage", message);
+      });
+
+      socket.emit("stopTyping", {
+        sender: user._id,
+        receiver: selectedUser._id,
+      });
+
+      clearTimeout(typingTimeoutRef.current);
+
+      setSelectedImages([]);
+      setCaption("");
+      setShowImagePreview(false);
+      setReplyMessage(null);
+    } catch (error) {
+      console.error(
+        "Failed to send images:",
+        error
+      );
+
+      alert(
+        error.response?.data?.message ||
+        "Failed to upload images. Please try again."
+      );
+    } finally {
+      setUploadingImages(false);
+    }
+  };
+
+  /* ================= SEND TEXT MESSAGE ================= */
 
   const handleSend = async () => {
     if (
@@ -163,7 +339,6 @@ export default function MessageInput({
       clearTimeout(typingTimeoutRef.current);
 
       setText("");
-
       setReplyMessage(null);
     } catch (error) {
       console.error(
@@ -196,8 +371,7 @@ export default function MessageInput({
   /* ================= REPLY USER ================= */
 
   const replyUserName =
-    String(replyMessage?.sender) ===
-    String(user._id)
+    String(replyMessage?.sender) === String(user._id)
       ? "You"
       : selectedUser?.name;
 
@@ -205,6 +379,105 @@ export default function MessageInput({
 
   return (
     <>
+      {/* ================= IMAGE PREVIEW ================= */}
+
+      {showImagePreview && (
+        <div className="image-preview-backdrop">
+          <div className="image-preview-modal">
+
+            <div className="image-preview-header">
+              <div>
+                <h3>Send images</h3>
+
+                <span>
+                  {selectedImages.length} of 10 selected
+                </span>
+              </div>
+
+              <button
+                type="button"
+                className="image-preview-close"
+                onClick={closeImagePreview}
+                disabled={uploadingImages}
+              >
+                <MdClose />
+              </button>
+            </div>
+
+            <div className="image-preview-grid">
+              {selectedImages.map((image, index) => (
+                <div
+                  className="image-preview-item"
+                  key={`${image.file.name}-${index}`}
+                >
+                  <img
+                    src={image.previewUrl}
+                    alt={`Selected image ${index + 1}`}
+                  />
+
+                  <button
+                    type="button"
+                    className="remove-preview-image"
+                    onClick={() =>
+                      removeSelectedImage(index)
+                    }
+                    disabled={uploadingImages}
+                    aria-label="Remove image"
+                  >
+                    <MdClose />
+                  </button>
+                </div>
+              ))}
+            </div>
+
+            <div className="image-preview-caption">
+              <input
+                type="text"
+                placeholder="Add a caption (optional)"
+                value={caption}
+                onChange={(e) =>
+                  setCaption(e.target.value)
+                }
+                maxLength={4000}
+                disabled={uploadingImages}
+              />
+
+              <span>
+                {caption.length}/4000
+              </span>
+            </div>
+
+            <div className="image-preview-footer">
+              <button
+                type="button"
+                className="image-preview-cancel"
+                onClick={closeImagePreview}
+                disabled={uploadingImages}
+              >
+                Cancel
+              </button>
+
+              <button
+                type="button"
+                className="image-preview-send"
+                onClick={handleSendImages}
+                disabled={
+                  uploadingImages ||
+                  selectedImages.length === 0
+                }
+              >
+                {uploadingImages
+                  ? "Uploading..."
+                  : "Send"}
+
+                {!uploadingImages && <MdSend />}
+              </button>
+            </div>
+
+          </div>
+        </div>
+      )}
+
       {/* ================= REPLY BAR ================= */}
 
       {replyMessage && (
@@ -217,17 +490,39 @@ export default function MessageInput({
                 {replyUserName}
               </div>
 
-              <div className="reply-text">
-                {replyMessage.text}
-              </div>
+              <div
+  className={`reply-text ${
+    replyMessage.mediaType === "image"
+      ? "reply-image-text"
+      : ""
+  }`}
+>
+  {replyMessage.mediaType === "image" ? (
+    <>
+      {replyMessage.mediaUrl ? (
+        <img
+          src={replyMessage.mediaUrl}
+          alt="Reply thumbnail"
+          className="reply-bar-thumbnail"
+        />
+      ) : (
+        <MdImage className="reply-bar-image-icon" />
+      )}
+
+      <span>
+        {replyMessage.text?.trim() || "Photo"}
+      </span>
+    </>
+  ) : (
+    replyMessage.text
+  )}
+</div>
             </div>
           </div>
 
           <button
             className="reply-close"
-            onClick={() =>
-              setReplyMessage(null)
-            }
+            onClick={() => setReplyMessage(null)}
           >
             <MdClose />
           </button>
@@ -237,6 +532,17 @@ export default function MessageInput({
       {/* ================= INPUT AREA ================= */}
 
       <div className="message-input">
+
+        {/* HIDDEN IMAGE INPUT */}
+
+        <input
+          ref={imageInputRef}
+          type="file"
+          accept="image/jpeg,image/png,image/webp,image/gif"
+          multiple
+          hidden
+          onChange={handleImageSelection}
+        />
 
         {/* ATTACHMENT BUTTON + POPUP */}
 
@@ -258,13 +564,9 @@ export default function MessageInput({
             <MdAttachFile />
           </button>
 
-          {/* ATTACHMENT POPUP */}
-
           {showAttachments && (
             <div className="attachment-popup">
-
               <div className="attachment-grid">
-
                 {attachmentOptions.map((option) => {
                   const Icon = option.icon;
 
@@ -273,9 +575,13 @@ export default function MessageInput({
                       type="button"
                       key={option.label}
                       className="attachment-option"
-                      onClick={() =>
-                        setShowAttachments(false)
-                      }
+                      onClick={() => {
+                        setShowAttachments(false);
+
+                        if (option.label === "Gallery") {
+                          imageInputRef.current?.click();
+                        }
+                      }}
                     >
                       <span
                         className={`attachment-icon ${option.className}`}
@@ -289,7 +595,6 @@ export default function MessageInput({
                     </button>
                   );
                 })}
-
               </div>
             </div>
           )}
@@ -326,3 +631,4 @@ export default function MessageInput({
     </>
   );
 }
+

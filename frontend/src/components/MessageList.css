@@ -841,3 +841,94 @@
     font-size: 20px;
   }
 }
+/* =========================
+   IMAGE MESSAGES
+========================= */
+
+.message-content-wrapper {
+  min-width: 0;
+}
+
+.message-image-container {
+  width: min(280px, 65vw);
+  max-width: 100%;
+  margin-bottom: 4px;
+  overflow: hidden;
+  border-radius: 7px;
+  background: #111b21;
+}
+
+.message-image {
+  display: block;
+  width: 100%;
+  max-height: 360px;
+  object-fit: contain;
+  border-radius: 7px;
+}
+
+.image-message-caption {
+  display: block;
+  margin-top: 5px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* =========================
+   IMAGE REPLY PREVIEW
+========================= */
+
+.reply-preview-media {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.reply-preview-thumbnail {
+  width: 42px;
+  height: 42px;
+  flex-shrink: 0;
+  border-radius: 5px;
+  object-fit: cover;
+  background: #111b21;
+}
+
+.reply-preview-image-icon {
+  width: 42px;
+  height: 42px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 5px;
+  background: #2a3942;
+  color: #aebac1;
+  font-size: 22px;
+}
+
+.reply-preview-media .reply-preview-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* =========================
+   MOBILE IMAGE MESSAGES
+========================= */
+
+@media (max-width: 700px) {
+  .message-image-container {
+    width: min(260px, 68vw);
+  }
+
+  .message-image {
+    max-height: 320px;
+  }
+}
+
+@media (max-width: 450px) {
+  .message-image-container {
+    width: min(240px, 72vw);
+  }
+}

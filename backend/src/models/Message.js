@@ -1,3 +1,4 @@
+
 import mongoose from "mongoose";
 
 const reactionSchema = new mongoose.Schema(
@@ -31,8 +32,44 @@ const messageSchema = new mongoose.Schema(
 
     text: {
       type: String,
-      required: true,
+      default: "",
       trim: true,
+    },
+
+    mediaType: {
+      type: String,
+      enum: ["text", "image"],
+      default: "text",
+    },
+
+    mediaUrl: {
+      type: String,
+      default: null,
+    },
+
+    mediaPublicId: {
+      type: String,
+      default: null,
+    },
+
+    mediaFormat: {
+      type: String,
+      default: null,
+    },
+
+    mediaBytes: {
+      type: Number,
+      default: null,
+    },
+
+    mediaWidth: {
+      type: Number,
+      default: null,
+    },
+
+    mediaHeight: {
+      type: Number,
+      default: null,
     },
 
     replyTo: {
@@ -51,36 +88,51 @@ const messageSchema = new mongoose.Schema(
       type: [reactionSchema],
       default: [],
     },
+
     deletedForEveryone: {
-  type: Boolean,
-  default: false,
-},
+      type: Boolean,
+      default: false,
+    },
 
-deletedFor: [
-  {
-    type: mongoose.Schema.Types.ObjectId,
-    ref: "User",
-  },
-],
-forwarded: {
-  type: Boolean,
-  default: false,
-},
+    deletedFor: [
+      {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "User",
+      },
+    ],
 
-forwardCount: {
-  type: Number,
-  default: 0,
-},
-starredBy: [
-  {
-    type: mongoose.Schema.Types.ObjectId,
-    ref: "User",
+    forwarded: {
+      type: Boolean,
+      default: false,
+    },
+
+    forwardCount: {
+      type: Number,
+      default: 0,
+    },
+
+    starredBy: [
+      {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "User",
+      },
+    ],
   },
-],
-},
   {
     timestamps: true,
   }
 );
 
+// Prevent empty messages without text or media.
+messageSchema.pre("validate", function () {
+  if (this.mediaType === "text" && !this.text?.trim()) {
+    throw new Error("Text message cannot be empty");
+  }
+
+  if (this.mediaType === "image" && !this.mediaUrl) {
+    throw new Error("Image URL is required");
+  }
+});
+
 export default mongoose.model("Message", messageSchema);
+

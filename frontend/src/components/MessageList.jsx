@@ -13,6 +13,7 @@ import {
   MdDone,
   MdDoneAll,
   MdBlock,
+  MdImage,
 } from "react-icons/md";
 
 import EmojiPicker from "emoji-picker-react";
@@ -799,48 +800,84 @@ if (
           {/* REPLY PREVIEW */}
 {message.replyTo && !message.deletedForEveryone && (
   <div
-    className="reply-preview"
+    className={`reply-preview ${
+      message.replyTo?.mediaType === "image"
+        ? "reply-preview-image"
+        : ""
+    }`}
     onClick={() =>
-      scrollToMessage(
-        message.replyTo?._id
-      )
+      scrollToMessage(message.replyTo?._id)
     }
   >
     <div className="reply-author">
-      {String(
-        message.replyTo?.sender
-      ) === String(user._id)
+      {String(message.replyTo?.sender) === String(user._id)
         ? "You"
         : selectedUser?.name}
     </div>
 
-    <div className="reply-preview-text">
-      {message.replyTo?.deletedForEveryone
-        ? "Deleted message"
-        : message.replyTo?.text}
-    </div>
+    {message.replyTo?.deletedForEveryone ? (
+      <div className="reply-preview-text">
+        Deleted message
+      </div>
+    ) : message.replyTo?.mediaType === "image" ? (
+      <div className="reply-preview-media">
+        {message.replyTo?.mediaUrl ? (
+          <img
+            src={message.replyTo.mediaUrl}
+            alt="Replied image"
+            className="reply-preview-thumbnail"
+          />
+        ) : (
+          <span className="reply-preview-image-icon">
+            <MdBlock />
+          </span>
+        )}
+
+        <span className="reply-preview-text">
+          {message.replyTo?.text?.trim() || "Photo"}
+        </span>
+      </div>
+    ) : (
+      <div className="reply-preview-text">
+        {message.replyTo?.text}
+      </div>
+    )}
   </div>
 )}
-          {/* MESSAGE TEXT */}
-          <div
-  className={`message-content ${
-    message.deletedForEveryone
-      ? "deleted-message"
-      : ""
-  }`}
->
-  {message.deletedForEveryone ? (
-    <>
-      <MdBlock className="deleted-icon" />
-      {String(message.sender) ===
-      String(user._id)
-        ? "You deleted this message"
-        : "This message was deleted"}
-    </>
-  ) : (
-    message.text
-  )}
-</div>
+          {/* MESSAGE CONTENT */}
+{message.deletedForEveryone ? (
+  <div className="message-content deleted-message">
+    <MdBlock className="deleted-icon" />
+    {String(message.sender) === String(user._id)
+      ? "You deleted this message"
+      : "This message was deleted"}
+  </div>
+) : (
+  <>
+    {message.mediaType === "image" && message.mediaUrl && (
+      <div className="message-image-container">
+        <img
+          src={message.mediaUrl}
+          alt="Shared image"
+          className="message-image"
+          loading="lazy"
+        />
+      </div>
+    )}
+
+    {message.text?.trim() && (
+      <div
+        className={
+          message.mediaType === "image"
+            ? "message-content image-message-caption"
+            : "message-content"
+        }
+      >
+        {message.text}
+      </div>
+    )}
+  </>
+)}
 
           {/* REACTIONS */}
           {renderReactions(message)}

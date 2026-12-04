@@ -845,30 +845,90 @@
    IMAGE MESSAGES
 ========================= */
 
-.message-content-wrapper {
-  min-width: 0;
-}
-
 .message-image-container {
+  position: relative;
+
   width: min(280px, 65vw);
   max-width: 100%;
+
   margin-bottom: 4px;
+
   overflow: hidden;
   border-radius: 7px;
+
   background: #111b21;
+  border: 1px solid #35434a;
+  box-sizing: border-box;
+}
+
+.message.sent .message-image-container {
+  border-color: #087d68;
+}
+
+.message.received .message-image-container {
+  border-color: #40515a;
 }
 
 .message-image {
   display: block;
+
   width: 100%;
   max-height: 360px;
+
   object-fit: contain;
-  border-radius: 7px;
+
+  border-radius: 6px;
 }
+
+/* =========================
+   IMAGE TIMESTAMP OVERLAY
+========================= */
+
+.image-message-time {
+  position: absolute;
+  right: 7px;
+  bottom: 7px;
+
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+
+  padding: 4px 6px;
+
+  border-radius: 5px;
+
+  background: rgba(0, 0, 0, 0.62);
+  color: #ffffff;
+
+  font-size: 10px;
+  line-height: 1;
+
+  white-space: nowrap;
+}
+
+.image-message-time .msg-status-icon {
+  font-size: 14px;
+  top: 0;
+  margin-left: 2px;
+}
+
+.image-message-time .msg-status-icon.read {
+  color: #53bdeb;
+}
+
+.image-message-time .starred-icon {
+  color: #ffffff;
+}
+
+/* =========================
+   IMAGE CAPTION
+========================= */
 
 .image-message-caption {
   display: block;
+
   margin-top: 5px;
+
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -880,37 +940,26 @@
 .reply-preview-media {
   display: flex;
   align-items: center;
-  gap: 9px;
+  justify-content: space-between;
+  gap: 10px;
+
   min-width: 0;
-}
-
-.reply-preview-thumbnail {
-  width: 42px;
-  height: 42px;
-  flex-shrink: 0;
-  border-radius: 5px;
-  object-fit: cover;
-  background: #111b21;
-}
-
-.reply-preview-image-icon {
-  width: 42px;
-  height: 42px;
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 5px;
-  background: #2a3942;
-  color: #aebac1;
-  font-size: 22px;
 }
 
 .reply-preview-media .reply-preview-text {
+  flex: 1;
   min-width: 0;
+
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.reply-preview-image-icon {
+  flex-shrink: 0;
+
+  color: #aebac1;
+  font-size: 20px;
 }
 
 /* =========================
@@ -930,5 +979,68 @@
 @media (max-width: 450px) {
   .message-image-container {
     width: min(240px, 72vw);
+  }
+}
+/* ================= IMAGE UPLOAD CONTROLS ================= */
+
+.image-upload-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.25);
+  z-index: 3;
+}
+
+.image-upload-cancel {
+  position: relative;
+  width: 46px;
+  height: 46px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 50%;
+  background: rgba(20, 30, 35, 0.8);
+  color: #fff;
+  cursor: pointer;
+}
+
+.image-upload-spinner {
+  position: absolute;
+  inset: 0;
+  border: 3px solid rgba(255, 255, 255, 0.25);
+  border-top-color: #00a884;
+  border-radius: 50%;
+  animation: imageUploadSpin 0.85s linear infinite;
+}
+
+.image-upload-x {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 22px;
+  z-index: 1;
+}
+
+.image-upload-retry {
+  border: none;
+  border-radius: 20px;
+  padding: 9px 20px;
+  background: #00a884;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.image-upload-retry:hover {
+  background: #06b895;
+}
+
+@keyframes imageUploadSpin {
+  to {
+    transform: rotate(360deg);
   }
 }

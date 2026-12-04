@@ -96,6 +96,9 @@ export const sendImages = async (req, res) => {
       receiver,
       caption = "",
       replyTo,
+      mediaGroupId,
+      mediaGroupIndex,
+      mediaGroupCount,
     } = req.body;
 
     if (
@@ -129,7 +132,29 @@ export const sendImages = async (req, res) => {
         message: "Invalid reply message",
       });
     }
+    
+    // Validate image group information.
+const groupId =
+  typeof mediaGroupId === "string" && mediaGroupId.trim()
+    ? mediaGroupId.trim()
+    : new mongoose.Types.ObjectId().toString();
 
+const groupIndex = Number(mediaGroupIndex ?? 0);
+const groupCount = Number(mediaGroupCount ?? req.files.length);
+
+if (
+  groupId.length > 100 ||
+  !Number.isInteger(groupIndex) ||
+  !Number.isInteger(groupCount) ||
+  groupCount < 1 ||
+  groupCount > 10 ||
+  groupIndex < 0 ||
+  groupIndex >= groupCount
+) {
+  return res.status(400).json({
+    message: "Invalid image group information",
+  });
+}
     // Upload every image before creating database messages.
     for (const file of req.files) {
       const uploaded = await uploadImageToCloudinary(file);
@@ -148,6 +173,11 @@ export const sendImages = async (req, res) => {
         mediaBytes: uploaded.bytes,
         mediaWidth: uploaded.width,
         mediaHeight: uploaded.height,
+        // Image batch information
+mediaGroupId: groupId,
+mediaGroupIndex:
+  mediaGroupCount === undefined ? index : groupIndex,
+mediaGroupCount: groupCount,
         replyTo: replyTo || null,
         status: "sent",
       })

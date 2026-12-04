@@ -4,6 +4,7 @@ import React, {
   useContext,
   useRef,
   useEffect,
+  useCallback,
 } from "react";
 
 import {
@@ -17,79 +18,75 @@ import {
   MdLocationOn,
   MdContacts,
   MdPoll,
-  MdDelete,
   MdImage,
 } from "react-icons/md";
 
 import API from "../utils/axios";
 import socket from "../utils/socket";
-
 import { AuthContext } from "../context/AuthContext";
-
 import "./MessageInput.css";
 
 export default function MessageInput({
   selectedUser,
   onMessageSent,
+  onOptimisticMessage,
+  onUpdateMessage,
+  onRemoveMessage,
+  onRegisterUploadHandlers,
   replyMessage,
   setReplyMessage,
 }) {
   const { user } = useContext(AuthContext);
 
   const [text, setText] = useState("");
+  const [showAttachments, setShowAttachments] = useState(false);
 
-  const [showAttachments, setShowAttachments] =
-    useState(false);
-
-  const [selectedImages, setSelectedImages] =
-    useState([]);
-
+  const [selectedImages, setSelectedImages] = useState([]);
+  const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [caption, setCaption] = useState("");
-
-  const [showImagePreview, setShowImagePreview] =
-    useState(false);
-
-  const [uploadingImages, setUploadingImages] =
-    useState(false);
+  const [showImagePreview, setShowImagePreview] = useState(false);
+  const [uploadingImages, setUploadingImages] = useState(false);
 
   const attachmentRef = useRef(null);
   const imageInputRef = useRef(null);
   const typingTimeoutRef = useRef(null);
 
-  /* ================= ATTACHMENT OPTIONS ================= */
+  // Active requests, pending retry data and local preview URLs.
+  const uploadControllersRef = useRef(new Map());
+  const uploadTasksRef = useRef(new Map());
+  const localUrlsRef = useRef(new Set());
 
   const attachmentOptions = [
-    {
-      label: "Gallery",
-      icon: MdPhotoLibrary,
-      className: "gallery",
-    },
-    {
-      label: "Documents",
-      icon: MdInsertDriveFile,
-      className: "documents",
-    },
-    {
-      label: "Camera",
-      icon: MdPhotoCamera,
-      className: "camera",
-    },
-    {
-      label: "Location",
-      icon: MdLocationOn,
-      className: "location",
-    },
-    {
-      label: "Contacts",
-      icon: MdContacts,
-      className: "contacts",
-    },
-    {
-      label: "Poll",
-      icon: MdPoll,
-      className: "poll",
-    },
+    { label: "Gallery", icon: MdPhotoLibrary, className: "gallery" },
+    { label: "Documents", icon: MdInsertDriveFile, className: "documents" },
+    { label: "Camera", icon: MdPhotoCamera, className: "camera" },
+    { label: "Location", icon: MdLocationOn, className: "location" },
+    { label: "Contacts", icon: MdContacts, className: "contacts" },
+    { label: "Poll", icon: MdPoll, className: "poll" },
   ];
+
+  /* ================= LOCAL URL MANAGEMENT ================= */
+
+  const revokeLocalUrl = useCallback((url) => {
+    if (!url || !localUrlsRef.current.has(url)) return;
+
+    URL.revokeObjectURL(url);
+    localUrlsRef.current.delete(url);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      uploadControllersRef.current.forEach((controller) => {
+        controller.abort();
+      });
+
+      localUrlsRef.current.forEach((url) => {
+        URL.revokeObjectURL(url);
+      });
+
+      clearTimeout(typingTimeoutRef.current);
+    };
+  }, []);
 
   /* ================= CLOSE OUTSIDE ================= */
 
@@ -113,55 +110,21 @@ export default function MessageInput({
       }
     };
 
-    document.addEventListener(
-      "mousedown",
-      handleOutsideClick
-    );
-
-    document.addEventListener(
-      "touchstart",
-      handleOutsideClick
-    );
-
-    document.addEventListener(
-      "keydown",
-      handleEscape
-    );
+    document.addEventListener("mousedown", handleOutsideClick);
+    document.addEventListener("touchstart", handleOutsideClick);
+    document.addEventListener("keydown", handleEscape);
 
     return () => {
-      document.removeEventListener(
-        "mousedown",
-        handleOutsideClick
-      );
-
-      document.removeEventListener(
-        "touchstart",
-        handleOutsideClick
-      );
-
-      document.removeEventListener(
-        "keydown",
-        handleEscape
-      );
+      document.removeEventListener("mousedown", handleOutsideClick);
+      document.removeEventListener("touchstart", handleOutsideClick);
+      document.removeEventListener("keydown", handleEscape);
     };
   }, [uploadingImages]);
-
-  /* ================= IMAGE PREVIEW URL CLEANUP ================= */
-
-  useEffect(() => {
-    return () => {
-      selectedImages.forEach((image) => {
-        URL.revokeObjectURL(image.previewUrl);
-      });
-    };
-  }, [selectedImages]);
 
   /* ================= SELECT IMAGES ================= */
 
   const handleImageSelection = (event) => {
     const files = Array.from(event.target.files || []);
-
-    // Allow selecting the same image again later.
     event.target.value = "";
 
     if (!files.length) return;
@@ -198,25 +161,20 @@ export default function MessageInput({
 
     if (!validImages.length) return;
 
-    const availableImages = validImages.slice(
-      0,
-      remainingSlots
-    );
+    const availableImages = validImages.slice(0, remainingSlots);
 
     if (validImages.length > remainingSlots) {
       alert("Only 10 images can be selected at once.");
     }
 
-    const newImages = availableImages.map((file) => ({
-      file,
-      previewUrl: URL.createObjectURL(file),
-    }));
+    const newImages = availableImages.map((file) => {
+      const previewUrl = URL.createObjectURL(file);
+      localUrlsRef.current.add(previewUrl);
 
-    setSelectedImages((prev) => [
-      ...prev,
-      ...newImages,
-    ]);
+      return { file, previewUrl };
+    });
 
+    setSelectedImages((prev) => [...prev, ...newImages]);
     setShowImagePreview(true);
     setShowAttachments(false);
   };
@@ -224,9 +182,24 @@ export default function MessageInput({
   /* ================= REMOVE SELECTED IMAGE ================= */
 
   const removeSelectedImage = (index) => {
-    setSelectedImages((prev) =>
-      prev.filter((_, i) => i !== index)
-    );
+    setSelectedImages((prev) => {
+      const imageToRemove = prev[index];
+
+      if (imageToRemove) {
+        revokeLocalUrl(imageToRemove.previewUrl);
+      }
+
+      const updated = prev.filter((_, i) => i !== index);
+
+      setActiveImageIndex((current) => {
+        if (updated.length === 0) return 0;
+        if (index < current) return current - 1;
+        if (current >= updated.length) return updated.length - 1;
+        return current;
+      });
+
+      return updated;
+    });
   };
 
   /* ================= CLOSE IMAGE PREVIEW ================= */
@@ -234,101 +207,269 @@ export default function MessageInput({
   const closeImagePreview = () => {
     if (uploadingImages) return;
 
+    selectedImages.forEach((image) => {
+      revokeLocalUrl(image.previewUrl);
+    });
+
     setShowImagePreview(false);
     setSelectedImages([]);
+    setActiveImageIndex(0);
     setCaption("");
   };
 
-  /* ================= SEND IMAGES ================= */
+  /* ================= UPLOAD ONE IMAGE ================= */
 
-  const handleSendImages = async () => {
+  const uploadSingleImage = useCallback(
+    async (task) => {
+      const {
+        optimisticId,
+        file,
+        previewUrl,
+        groupId,
+        groupIndex,
+        groupCount,
+        imageCaption,
+        replyTo,
+        sender,
+        receiver,
+      } = task;
+
+      // Prevent duplicate simultaneous uploads for the same image.
+      if (uploadControllersRef.current.has(optimisticId)) return;
+
+      const controller = new AbortController();
+      uploadControllersRef.current.set(optimisticId, controller);
+
+      onUpdateMessage?.(optimisticId, {
+        uploadState: "uploading",
+        uploadError: null,
+      });
+
+      try {
+        const formData = new FormData();
+
+        formData.append("sender", sender);
+        formData.append("receiver", receiver);
+        formData.append("caption", imageCaption);
+        formData.append("mediaGroupId", groupId);
+        formData.append("mediaGroupIndex", String(groupIndex));
+        formData.append("mediaGroupCount", String(groupCount));
+
+        if (replyTo) {
+          formData.append("replyTo", replyTo);
+        }
+
+        formData.append("images", file);
+
+        const { data } = await API.post(
+          "/messages/images",
+          formData,
+          {
+            signal: controller.signal,
+          }
+        );
+
+        // The backend currently returns an array from insertMany.
+        const savedMessage = Array.isArray(data) ? data[0] : data;
+
+        if (!savedMessage?._id) {
+          throw new Error("The server did not return a saved image message.");
+        }
+
+        // If cancellation was requested while the response was in flight,
+        // do not replace the cancelled optimistic message.
+        if (controller.signal.aborted) return;
+
+        onMessageSent?.(savedMessage, optimisticId);
+        socket.emit("sendMessage", savedMessage);
+
+        uploadTasksRef.current.delete(optimisticId);
+        revokeLocalUrl(previewUrl);
+      } catch (error) {
+        if (
+          error.code === "ERR_CANCELED" ||
+          error.name === "CanceledError" ||
+          controller.signal.aborted
+        ) {
+          return;
+        }
+
+        console.error("Image upload failed:", error);
+
+        onUpdateMessage?.(optimisticId, {
+          uploadState: "failed",
+          uploadError:
+            error.response?.data?.message ||
+            error.message ||
+            "Image upload failed",
+        });
+      } finally {
+        if (
+          uploadControllersRef.current.get(optimisticId) === controller
+        ) {
+          uploadControllersRef.current.delete(optimisticId);
+        }
+      }
+    },
+    [onMessageSent, onUpdateMessage, revokeLocalUrl]
+  );
+
+  /* ================= CANCEL ONE IMAGE ================= */
+
+  const cancelSingleImage = useCallback(
+    (messageId) => {
+      const controller = uploadControllersRef.current.get(messageId);
+
+      if (!controller) return;
+
+      // Abort only this image's request.
+      controller.abort();
+      uploadControllersRef.current.delete(messageId);
+
+      onUpdateMessage?.(messageId, {
+        uploadState: "cancelled",
+        uploadError: null,
+      });
+    },
+    [onUpdateMessage]
+  );
+
+  /* ================= RETRY ONE IMAGE ================= */
+
+  const retrySingleImage = useCallback(
+    (messageId) => {
+      const task = uploadTasksRef.current.get(messageId);
+
+      if (!task) {
+        console.error("Retry data is unavailable for this image.");
+        return;
+      }
+
+      uploadSingleImage(task);
+    },
+    [uploadSingleImage]
+  );
+
+  /* ================= REGISTER UPLOAD HANDLERS ================= */
+
+  useEffect(() => {
+    onRegisterUploadHandlers?.({
+      retry: retrySingleImage,
+      cancel: cancelSingleImage,
+    });
+
+    return () => {
+      onRegisterUploadHandlers?.(null);
+    };
+  }, [
+    onRegisterUploadHandlers,
+    retrySingleImage,
+    cancelSingleImage,
+  ]);
+
+  /* ================= SEND IMAGE BATCH ================= */
+
+  const handleSendImages = () => {
     if (
       !selectedImages.length ||
       !selectedUser ||
+      !user?._id ||
       uploadingImages
     ) {
       return;
     }
 
-    try {
-      setUploadingImages(true);
+    const imagesToSend = [...selectedImages];
+    const imageCaption = caption.trim();
+    const replyTo = replyMessage?._id || null;
 
-      const formData = new FormData();
+    const groupId =
+      globalThis.crypto?.randomUUID?.() ||
+      `group-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
-      formData.append("sender", user._id);
-      formData.append("receiver", selectedUser._id);
-      formData.append("caption", caption);
+    const groupCount = imagesToSend.length;
 
-      if (replyMessage?._id) {
-        formData.append("replyTo", replyMessage._id);
-      }
+    // Create all optimistic messages before starting network requests.
+    const tasks = imagesToSend.map((image, index) => {
+      const optimisticId =
+        `optimistic-${Date.now()}-${index}-${Math.random()
+          .toString(36)
+          .slice(2)}`;
 
-      selectedImages.forEach((image) => {
-        formData.append("images", image.file);
-      });
-
-      const { data } = await API.post(
-        "/messages/images",
-        formData
-      );
-
-      // Add each returned image message to the current chat
-      // and synchronize it through the existing socket flow.
-      data.forEach((message) => {
-        onMessageSent?.(message);
-
-        socket.emit("sendMessage", message);
-      });
-
-      socket.emit("stopTyping", {
+      const task = {
+        optimisticId,
+        file: image.file,
+        previewUrl: image.previewUrl,
+        groupId,
+        groupIndex: index,
+        groupCount,
+        imageCaption: index === 0 ? imageCaption : "",
+        replyTo,
         sender: user._id,
         receiver: selectedUser._id,
-      });
+      };
 
-      clearTimeout(typingTimeoutRef.current);
+      uploadTasksRef.current.set(optimisticId, task);
 
-      setSelectedImages([]);
-      setCaption("");
-      setShowImagePreview(false);
-      setReplyMessage(null);
-    } catch (error) {
-      console.error(
-        "Failed to send images:",
-        error
-      );
+      const optimisticMessage = {
+        _id: optimisticId,
+        sender: user._id,
+        receiver: selectedUser._id,
+        text: task.imageCaption,
+        mediaType: "image",
+        mediaUrl: image.previewUrl,
+        localPreviewUrl: image.previewUrl,
+        localFile: image.file,
+        mediaGroupId: groupId,
+        mediaGroupIndex: index,
+        mediaGroupCount: groupCount,
+        replyTo,
+        status: "sent",
+        uploadState: "uploading",
+        createdAt: new Date().toISOString(),
+        starredBy: [],
+        reactions: [],
+      };
 
-      alert(
-        error.response?.data?.message ||
-        "Failed to upload images. Please try again."
-      );
-    } finally {
-      setUploadingImages(false);
-    }
+      onOptimisticMessage?.(optimisticMessage);
+
+      return task;
+    });
+
+    // Close the preview immediately. Uploads continue in the background.
+    setShowImagePreview(false);
+    setSelectedImages([]);
+    setActiveImageIndex(0);
+    setCaption("");
+    setReplyMessage(null);
+
+    socket.emit("stopTyping", {
+      sender: user._id,
+      receiver: selectedUser._id,
+    });
+
+    clearTimeout(typingTimeoutRef.current);
+
+    // Start each image independently.
+    tasks.forEach((task) => {
+      uploadSingleImage(task);
+    });
   };
 
   /* ================= SEND TEXT MESSAGE ================= */
 
   const handleSend = async () => {
-    if (
-      !text.trim() ||
-      !selectedUser
-    ) {
-      return;
-    }
+    if (!text.trim() || !selectedUser) return;
 
     try {
-      const { data } = await API.post(
-        "/messages",
-        {
-          sender: user._id,
-          receiver: selectedUser._id,
-          text,
-          replyTo: replyMessage?._id || null,
-        }
-      );
+      const { data } = await API.post("/messages", {
+        sender: user._id,
+        receiver: selectedUser._id,
+        text,
+        replyTo: replyMessage?._id || null,
+      });
 
       onMessageSent?.(data);
-
       socket.emit("sendMessage", data);
 
       socket.emit("stopTyping", {
@@ -341,10 +482,7 @@ export default function MessageInput({
       setText("");
       setReplyMessage(null);
     } catch (error) {
-      console.error(
-        "Failed to send message:",
-        error
-      );
+      console.error("Failed to send message:", error);
     }
   };
 
@@ -371,7 +509,7 @@ export default function MessageInput({
   /* ================= REPLY USER ================= */
 
   const replyUserName =
-    String(replyMessage?.sender) === String(user._id)
+    String(replyMessage?.sender) === String(user?._id)
       ? "You"
       : selectedUser?.name;
 
@@ -381,17 +519,13 @@ export default function MessageInput({
     <>
       {/* ================= IMAGE PREVIEW ================= */}
 
-      {showImagePreview && (
+      {showImagePreview && selectedImages.length > 0 && (
         <div className="image-preview-backdrop">
           <div className="image-preview-modal">
-
             <div className="image-preview-header">
               <div>
                 <h3>Send images</h3>
-
-                <span>
-                  {selectedImages.length} of 10 selected
-                </span>
+                <span>{selectedImages.length} of 10 selected</span>
               </div>
 
               <button
@@ -404,24 +538,38 @@ export default function MessageInput({
               </button>
             </div>
 
-            <div className="image-preview-grid">
+            <div className="image-preview-main">
+              {selectedImages[activeImageIndex] && (
+                <img
+                  src={selectedImages[activeImageIndex].previewUrl}
+                  alt="Selected image preview"
+                />
+              )}
+            </div>
+
+            <div className="image-preview-thumbnails">
               {selectedImages.map((image, index) => (
                 <div
-                  className="image-preview-item"
                   key={`${image.file.name}-${index}`}
+                  className={`image-preview-thumb ${
+                    activeImageIndex === index ? "active" : ""
+                  }`}
                 >
-                  <img
-                    src={image.previewUrl}
-                    alt={`Selected image ${index + 1}`}
-                  />
+                  <button
+                    type="button"
+                    className="image-preview-thumb-select"
+                    onClick={() => setActiveImageIndex(index)}
+                  >
+                    <img
+                      src={image.previewUrl}
+                      alt={`Image ${index + 1}`}
+                    />
+                  </button>
 
                   <button
                     type="button"
                     className="remove-preview-image"
-                    onClick={() =>
-                      removeSelectedImage(index)
-                    }
-                    disabled={uploadingImages}
+                    onClick={() => removeSelectedImage(index)}
                     aria-label="Remove image"
                   >
                     <MdClose />
@@ -435,16 +583,11 @@ export default function MessageInput({
                 type="text"
                 placeholder="Add a caption (optional)"
                 value={caption}
-                onChange={(e) =>
-                  setCaption(e.target.value)
-                }
+                onChange={(e) => setCaption(e.target.value)}
                 maxLength={4000}
-                disabled={uploadingImages}
               />
 
-              <span>
-                {caption.length}/4000
-              </span>
+              <span>{caption.length}/4000</span>
             </div>
 
             <div className="image-preview-footer">
@@ -452,7 +595,6 @@ export default function MessageInput({
                 type="button"
                 className="image-preview-cancel"
                 onClick={closeImagePreview}
-                disabled={uploadingImages}
               >
                 Cancel
               </button>
@@ -461,19 +603,15 @@ export default function MessageInput({
                 type="button"
                 className="image-preview-send"
                 onClick={handleSendImages}
-                disabled={
-                  uploadingImages ||
-                  selectedImages.length === 0
-                }
+                disabled={selectedImages.length === 0}
+                aria-label="Send images"
               >
-                {uploadingImages
-                  ? "Uploading..."
-                  : "Send"}
-
-                {!uploadingImages && <MdSend />}
+                <MdSend />
+                <span className="image-send-count">
+                  {selectedImages.length}
+                </span>
               </button>
             </div>
-
           </div>
         </div>
       )}
@@ -486,37 +624,26 @@ export default function MessageInput({
             <MdReply className="reply-icon" />
 
             <div>
-              <div className="reply-title">
-                {replyUserName}
-              </div>
+              <div className="reply-title">{replyUserName}</div>
 
               <div
-  className={`reply-text ${
-    replyMessage.mediaType === "image"
-      ? "reply-image-text"
-      : ""
-  }`}
->
-  {replyMessage.mediaType === "image" ? (
-    <>
-      {replyMessage.mediaUrl ? (
-        <img
-          src={replyMessage.mediaUrl}
-          alt="Reply thumbnail"
-          className="reply-bar-thumbnail"
-        />
-      ) : (
-        <MdImage className="reply-bar-image-icon" />
-      )}
-
-      <span>
-        {replyMessage.text?.trim() || "Photo"}
-      </span>
-    </>
-  ) : (
-    replyMessage.text
-  )}
-</div>
+                className={`reply-text ${
+                  replyMessage.mediaType === "image"
+                    ? "reply-image-text"
+                    : ""
+                }`}
+              >
+                {replyMessage.mediaType === "image" ? (
+                  <>
+                    <MdImage className="reply-bar-image-icon" />
+                    <span>
+                      {replyMessage.text?.trim() || "Photo"}
+                    </span>
+                  </>
+                ) : (
+                  replyMessage.text
+                )}
+              </div>
             </div>
           </div>
 
@@ -532,9 +659,6 @@ export default function MessageInput({
       {/* ================= INPUT AREA ================= */}
 
       <div className="message-input">
-
-        {/* HIDDEN IMAGE INPUT */}
-
         <input
           ref={imageInputRef}
           type="file"
@@ -544,20 +668,13 @@ export default function MessageInput({
           onChange={handleImageSelection}
         />
 
-        {/* ATTACHMENT BUTTON + POPUP */}
-
-        <div
-          className="attachment-container"
-          ref={attachmentRef}
-        >
+        <div className="attachment-container" ref={attachmentRef}>
           <button
             type="button"
             className={`attachment-trigger ${
               showAttachments ? "active" : ""
             }`}
-            onClick={() =>
-              setShowAttachments((prev) => !prev)
-            }
+            onClick={() => setShowAttachments((prev) => !prev)}
             aria-label="Attachments"
             aria-expanded={showAttachments}
           >
@@ -600,8 +717,6 @@ export default function MessageInput({
           )}
         </div>
 
-        {/* MESSAGE INPUT */}
-
         <input
           type="text"
           placeholder="Type a message"
@@ -617,8 +732,6 @@ export default function MessageInput({
           }}
         />
 
-        {/* SEND BUTTON */}
-
         <button
           type="button"
           className="message-send-button"
@@ -626,7 +739,6 @@ export default function MessageInput({
         >
           <MdSend />
         </button>
-
       </div>
     </>
   );

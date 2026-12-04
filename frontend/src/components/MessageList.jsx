@@ -14,6 +14,7 @@ import {
   MdDoneAll,
   MdBlock,
   MdImage,
+  MdClose,
 } from "react-icons/md";
 
 import EmojiPicker from "emoji-picker-react";
@@ -36,6 +37,8 @@ export default function MessageList({
   setSelectedMessages,
   animatedStarIds,
   jumpToMessageId,
+  retryUpload,
+  cancelUpload,
 }) {
   const { user } = useContext(AuthContext);
   const navigate = useNavigate();
@@ -481,6 +484,16 @@ setTimeout(() => {
   }
 };
 
+/* ================= IMAGE UPLOAD STATUS ================= */
+
+const isUploadingImage = (message) =>
+  message.mediaType === "image" &&
+  message.uploadState === "uploading";
+
+const isRetryableImage = (message) =>
+  message.mediaType === "image" &&
+  ["failed", "cancelled"].includes(message.uploadState);
+
   /* ================= REPLY JUMP ================= */
 
   const scrollToMessage = (messageId) => {
@@ -821,22 +834,12 @@ if (
       </div>
     ) : message.replyTo?.mediaType === "image" ? (
       <div className="reply-preview-media">
-        {message.replyTo?.mediaUrl ? (
-          <img
-            src={message.replyTo.mediaUrl}
-            alt="Replied image"
-            className="reply-preview-thumbnail"
-          />
-        ) : (
-          <span className="reply-preview-image-icon">
-            <MdBlock />
-          </span>
-        )}
+  <span className="reply-preview-text">
+    {message.replyTo?.text?.trim() || "Photo"}
+  </span>
 
-        <span className="reply-preview-text">
-          {message.replyTo?.text?.trim() || "Photo"}
-        </span>
-      </div>
+  <MdImage className="reply-preview-image-icon" />
+</div>
     ) : (
       <div className="reply-preview-text">
         {message.replyTo?.text}
@@ -855,15 +858,73 @@ if (
 ) : (
   <>
     {message.mediaType === "image" && message.mediaUrl && (
-      <div className="message-image-container">
-        <img
-          src={message.mediaUrl}
-          alt="Shared image"
-          className="message-image"
-          loading="lazy"
-        />
+  <div className="message-image-container">
+    <img
+      src={message.mediaUrl}
+      alt="Shared image"
+      className="message-image"
+      loading="lazy"
+    />
+
+    {/* UPLOAD PROGRESS / CANCEL / RETRY */}
+
+    {isUploadingImage(message) && (
+      <div className="image-upload-overlay">
+        <button
+          type="button"
+          className="image-upload-cancel"
+          onClick={(e) => {
+            e.stopPropagation();
+            cancelUpload?.(message._id);
+          }}
+          aria-label="Cancel image upload"
+        >
+          <span className="image-upload-spinner" />
+          <span className="image-upload-x">
+            <MdClose />
+          </span>
+        </button>
       </div>
     )}
+
+    {isRetryableImage(message) && (
+      <div className="image-upload-overlay">
+        <button
+          type="button"
+          className="image-upload-retry"
+          onClick={(e) => {
+            e.stopPropagation();
+            retryUpload?.(message._id);
+          }}
+          aria-label="Retry image upload"
+        >
+          Retry
+        </button>
+      </div>
+    )}
+
+    {/* IMAGE TIMESTAMP OVERLAY */}
+
+    <span className="image-message-time">
+      {message.starredBy?.includes(user._id) && (
+        <span className="star-wrapper">
+          <MdStar className="starred-icon" />
+
+          {animatedStarIds?.includes(message._id) && (
+            <MdStar className="star-fly" />
+          )}
+        </span>
+      )}
+
+      {new Date(message.createdAt).toLocaleTimeString([], {
+        hour: "2-digit",
+        minute: "2-digit",
+      })}
+
+      {!message.uploadState && getStatusIcon(message)}
+    </span>
+  </div>
+)}
 
     {message.text?.trim() && (
       <div
@@ -883,24 +944,29 @@ if (
           {renderReactions(message)}
 
           {/* TIME */}
-          <span className="message-time">
-  {message.starredBy?.includes(user._id) && (
-    <span className="star-wrapper">
-      <MdStar className="starred-icon" />
 
-      {animatedStarIds?.includes(message._id) && (
-        <MdStar className="star-fly" />
-      )}
-    </span>
+{!(message.mediaType === "image" && message.mediaUrl) && (
+  <span className="message-time">
+    {message.starredBy?.includes(user._id) && (
+      <span className="star-wrapper">
+        <MdStar className="starred-icon" />
+
+        {animatedStarIds?.includes(message._id) && (
+          <MdStar className="star-fly" />
+        )}
+      </span>
+    )}
+
+    {new Date(message.createdAt).toLocaleTimeString([], {
+      hour: "2-digit",
+      minute: "2-digit",
+    })}
+
+    {getStatusIcon(message)}
+  </span>
+
   )}
 
-  {new Date(message.createdAt).toLocaleTimeString([], {
-    hour: "2-digit",
-    minute: "2-digit",
-  })}
-
-  {getStatusIcon(message)}
-</span>
           {/* QUICK REACTION BAR */}
 {selectedMessageId === message._id &&
  !message.deletedForEveryone && (

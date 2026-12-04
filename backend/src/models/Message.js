@@ -71,7 +71,25 @@ const messageSchema = new mongoose.Schema(
       type: Number,
       default: null,
     },
+   
+    mediaGroupId: {
+  type: String,
+  default: null,
+  index: true,
+},
 
+mediaGroupIndex: {
+  type: Number,
+  default: 0,
+  min: 0,
+},
+
+mediaGroupCount: {
+  type: Number,
+  default: 1,
+  min: 1,
+  max: 10,
+},
     replyTo: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Message",

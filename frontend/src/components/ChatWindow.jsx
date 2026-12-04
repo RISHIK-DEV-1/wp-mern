@@ -27,6 +27,12 @@ export default function ChatWindow({
   useState([]);
   const [messages, setMessages] = useState([]);
   const [replyMessage, setReplyMessage] = useState(null);
+  // Image upload controls shared with MessageList
+const [uploadHandlers, setUploadHandlers] = useState(null);
+
+const handleRegisterUploadHandlers = useCallback((handlers) => {
+  setUploadHandlers(handlers);
+}, []);
   const [showDeletePopup, setShowDeletePopup] =
   useState(false);
   const [animatedStarIds, setAnimatedStarIds] =
@@ -77,14 +83,52 @@ const canDeleteForEveryone =
 
 
 
-  /* ================= ADD MESSAGE (LOCAL SEND) ================= */
+  /* ================= MESSAGE SYNC (LOCAL + OPTIMISTIC) ================= */
 
-  const handleNewMessage = useCallback((message) => {
-    setMessages((prev) => {
-      const exists = prev.some((m) => m._id === message._id);
-      return exists ? prev : [...prev, message];
-    });
-  }, []);
+// Add an image immediately while it is uploading
+const handleOptimisticMessage = useCallback((message) => {
+  setMessages((prev) => {
+    const exists = prev.some((m) => m._id === message._id);
+    return exists ? prev : [...prev, message];
+  });
+}, []);
+
+// Replace an optimistic message with the actual server message
+const handleNewMessage = useCallback((message, optimisticId = null) => {
+  setMessages((prev) => {
+    const index = prev.findIndex(
+      (m) =>
+        m._id === optimisticId ||
+        m._id === message._id
+    );
+
+    if (index === -1) {
+      return [...prev, message];
+    }
+
+    return prev.map((m, i) =>
+      i === index ? message : m
+    );
+  });
+}, []);
+
+// Update upload status: uploading, failed, etc.
+const handleUpdateMessage = useCallback((messageId, updates) => {
+  setMessages((prev) =>
+    prev.map((m) =>
+      m._id === messageId
+        ? { ...m, ...updates }
+        : m
+    )
+  );
+}, []);
+
+// Remove a cancelled optimistic image
+const handleRemoveMessage = useCallback((messageId) => {
+  setMessages((prev) =>
+    prev.filter((m) => m._id !== messageId)
+  );
+}, []);
 
   /*DELETE FOR ME */
   const handleDeleteForMe =
@@ -305,14 +349,20 @@ setTimeout(() => {
             setSelectedMessages={setSelectedMessages}
             animatedStarIds={animatedStarIds}
             jumpToMessageId={jumpToMessageId}
+            retryUpload={uploadHandlers?.retry}
+  cancelUpload={uploadHandlers?.cancel}
           />
 
           <MessageInput
-            selectedUser={selectedUser}
-            onMessageSent={handleNewMessage}
-            replyMessage={replyMessage}
-            setReplyMessage={setReplyMessage}
-          />
+  selectedUser={selectedUser}
+  onMessageSent={handleNewMessage}
+  onOptimisticMessage={handleOptimisticMessage}
+  onUpdateMessage={handleUpdateMessage}
+  onRemoveMessage={handleRemoveMessage}
+  onRegisterUploadHandlers={handleRegisterUploadHandlers}
+  replyMessage={replyMessage}
+  setReplyMessage={setReplyMessage}
+/>
 
           {showDeletePopup && (
   <>

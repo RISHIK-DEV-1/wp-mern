@@ -55,7 +55,11 @@ export default function MessageInput({
   const uploadControllersRef = useRef(new Map());
   const uploadTasksRef = useRef(new Map());
   const localUrlsRef = useRef(new Set());
+  /* ================= UPLOAD ID GENERATOR ================= */
 
+const createClientUploadId = () =>
+  globalThis.crypto?.randomUUID?.() ||
+  `upload-${Date.now()}-${Math.random().toString(36).slice(2)}`;
   const attachmentOptions = [
     { label: "Gallery", icon: MdPhotoLibrary, className: "gallery" },
     { label: "Documents", icon: MdInsertDriveFile, className: "documents" },
@@ -232,6 +236,7 @@ export default function MessageInput({
         replyTo,
         sender,
         receiver,
+        clientUploadId,
       } = task;
 
       // Prevent duplicate simultaneous uploads for the same image.
@@ -250,6 +255,7 @@ export default function MessageInput({
 
         formData.append("sender", sender);
         formData.append("receiver", receiver);
+        formData.append("clientUploadId", clientUploadId);
         formData.append("caption", imageCaption);
         formData.append("mediaGroupId", groupId);
         formData.append("mediaGroupIndex", String(groupIndex));
@@ -314,41 +320,69 @@ export default function MessageInput({
     [onMessageSent, onUpdateMessage, revokeLocalUrl]
   );
 
-  /* ================= CANCEL ONE IMAGE ================= */
+  
+/* ================= CANCEL ONE IMAGE ================= */
 
-  const cancelSingleImage = useCallback(
-    (messageId) => {
-      const controller = uploadControllersRef.current.get(messageId);
+const cancelSingleImage = useCallback(
+  (messageId) => {
+    const controller = uploadControllersRef.current.get(messageId);
+    const task = uploadTasksRef.current.get(messageId);
 
-      if (!controller) return;
+    if (!controller || !task) return;
 
-      // Abort only this image's request.
-      controller.abort();
-      uploadControllersRef.current.delete(messageId);
+    // Request cancellation from the backend.
+    // The backend will prevent saving or remove the image
+    // if it has already been uploaded.
+    API.post("/messages/images/cancel", {
+      clientUploadId: task.clientUploadId,
+      sender: task.sender,
+      receiver: task.receiver,
+    }).catch((error) => {
+      console.error(
+        "Server-side image cancellation failed:",
+        error.response?.data?.message || error.message
+      );
+    });
 
-      onUpdateMessage?.(messageId, {
-        uploadState: "cancelled",
-        uploadError: null,
-      });
-    },
-    [onUpdateMessage]
-  );
+    // Also abort the current frontend request.
+    controller.abort();
+    uploadControllersRef.current.delete(messageId);
 
-  /* ================= RETRY ONE IMAGE ================= */
+    // Keep the optimistic image visible with its retry option.
+    onUpdateMessage?.(messageId, {
+      uploadState: "cancelled",
+      uploadError: null,
+    });
+  },
+  [onUpdateMessage]
+);
 
-  const retrySingleImage = useCallback(
-    (messageId) => {
-      const task = uploadTasksRef.current.get(messageId);
 
-      if (!task) {
-        console.error("Retry data is unavailable for this image.");
-        return;
-      }
+  
+/* ================= RETRY ONE IMAGE ================= */
 
-      uploadSingleImage(task);
-    },
-    [uploadSingleImage]
-  );
+const retrySingleImage = useCallback(
+  (messageId) => {
+    const task = uploadTasksRef.current.get(messageId);
+
+    if (!task) {
+      console.error("Retry data is unavailable for this image.");
+      return;
+    }
+
+    // A retry must use a completely new upload ID.
+    const retryTask = {
+      ...task,
+      clientUploadId: createClientUploadId(),
+    };
+
+    uploadTasksRef.current.set(messageId, retryTask);
+
+    uploadSingleImage(retryTask);
+  },
+  [uploadSingleImage]
+);
+
 
   /* ================= REGISTER UPLOAD HANDLERS ================= */
 
@@ -398,6 +432,7 @@ export default function MessageInput({
 
       const task = {
         optimisticId,
+        clientUploadId: createClientUploadId(),
         file: image.file,
         previewUrl: image.previewUrl,
         groupId,

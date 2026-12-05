@@ -5,6 +5,7 @@ import multer from "multer";
 import {
   sendMessage,
   sendImages,
+  cancelImageUpload,
   getMessages,
   markDelivered,
   markRead,
@@ -67,6 +68,7 @@ const handleImageUpload = (req, res, next) => {
 router.post("/", sendMessage);
 
 router.post("/images", handleImageUpload, sendImages);
+router.post("/images/cancel", cancelImageUpload);
 
 router.get("/unread/:userId", getUnreadCounts);
 

@@ -1,6 +1,7 @@
 
 import mongoose from "mongoose";
 import Message from "../models/Message.js";
+import ImageUpload from "../models/ImageUpload.js";
 import { ioInstance, onlineUsers } from "../config/socket.js";
 import Contact from "../models/Contact.js";
 import cloudinary from "../config/cloudinary.js";
@@ -86,9 +87,10 @@ export const sendMessage = async (req, res) => {
 
 /* ================= SEND IMAGE MESSAGES ================= */
 
-
 export const sendImages = async (req, res) => {
-  const uploadedImages = [];
+  let uploaded = null;
+  let savedMessage = null;
+  let uploadRecord = null;
 
   try {
     const {
@@ -99,6 +101,7 @@ export const sendImages = async (req, res) => {
       mediaGroupId,
       mediaGroupIndex,
       mediaGroupCount,
+      clientUploadId,
     } = req.body;
 
     if (
@@ -112,98 +115,336 @@ export const sendImages = async (req, res) => {
       });
     }
 
-    if (!req.files || req.files.length === 0) {
+    if (
+      typeof clientUploadId !== "string" ||
+      !clientUploadId.trim() ||
+      clientUploadId.length > 150
+    ) {
       return res.status(400).json({
-        message: "Please select at least one image",
+        message: "A valid upload ID is required",
       });
     }
 
-    if (caption.length > 4000) {
+    if (!req.files || req.files.length !== 1) {
+      return res.status(400).json({
+        message: "Upload one image per request",
+      });
+    }
+
+    if (typeof caption !== "string" || caption.length > 4000) {
       return res.status(400).json({
         message: "Caption cannot exceed 4000 characters",
       });
     }
 
-    if (
-      replyTo &&
-      !mongoose.isValidObjectId(replyTo)
-    ) {
+    if (replyTo && !mongoose.isValidObjectId(replyTo)) {
       return res.status(400).json({
         message: "Invalid reply message",
       });
     }
-    
-    // Validate image group information.
-const groupId =
-  typeof mediaGroupId === "string" && mediaGroupId.trim()
-    ? mediaGroupId.trim()
-    : new mongoose.Types.ObjectId().toString();
 
-const groupIndex = Number(mediaGroupIndex ?? 0);
-const groupCount = Number(mediaGroupCount ?? req.files.length);
+    const groupId =
+      typeof mediaGroupId === "string" && mediaGroupId.trim()
+        ? mediaGroupId.trim()
+        : new mongoose.Types.ObjectId().toString();
 
-if (
-  groupId.length > 100 ||
-  !Number.isInteger(groupIndex) ||
-  !Number.isInteger(groupCount) ||
-  groupCount < 1 ||
-  groupCount > 10 ||
-  groupIndex < 0 ||
-  groupIndex >= groupCount
-) {
-  return res.status(400).json({
-    message: "Invalid image group information",
-  });
-}
-    // Upload every image before creating database messages.
-    for (const file of req.files) {
-      const uploaded = await uploadImageToCloudinary(file);
-      uploadedImages.push(uploaded);
+    const groupIndex = Number(mediaGroupIndex ?? 0);
+    const groupCount = Number(mediaGroupCount ?? 1);
+
+    if (
+      groupId.length > 100 ||
+      !Number.isInteger(groupIndex) ||
+      !Number.isInteger(groupCount) ||
+      groupCount < 1 ||
+      groupCount > 10 ||
+      groupIndex < 0 ||
+      groupIndex >= groupCount
+    ) {
+      return res.status(400).json({
+        message: "Invalid image group information",
+      });
     }
 
-    const messageDocuments = uploadedImages.map(
-      (uploaded, index) => ({
-        sender,
-        receiver,
-        text: index === 0 ? caption.trim() : "",
-        mediaType: "image",
-        mediaUrl: uploaded.secure_url,
-        mediaPublicId: uploaded.public_id,
-        mediaFormat: uploaded.format,
-        mediaBytes: uploaded.bytes,
-        mediaWidth: uploaded.width,
-        mediaHeight: uploaded.height,
-        // Image batch information
-mediaGroupId: groupId,
-mediaGroupIndex:
-  mediaGroupCount === undefined ? index : groupIndex,
-mediaGroupCount: groupCount,
-        replyTo: replyTo || null,
-        status: "sent",
-      })
+    // Create the upload record if it does not already exist.
+    // A cancellation request may have created it first.
+    try {
+      uploadRecord = await ImageUpload.findOneAndUpdate(
+        { clientUploadId },
+        {
+          $setOnInsert: {
+            clientUploadId,
+            sender,
+            receiver,
+            status: "uploading",
+          },
+        },
+        {
+          new: true,
+          upsert: true,
+          setDefaultsOnInsert: true,
+        }
+      );
+    } catch (error) {
+      if (error.code !== 11000) throw error;
+
+      uploadRecord = await ImageUpload.findOne({
+        clientUploadId,
+      });
+    }
+
+    if (
+      !uploadRecord ||
+      String(uploadRecord.sender) !== String(sender) ||
+      String(uploadRecord.receiver) !== String(receiver)
+    ) {
+      return res.status(409).json({
+        message: "Invalid upload session",
+      });
+    }
+
+    if (uploadRecord.status === "cancelled") {
+      return res.status(409).json({
+        message: "Image upload was cancelled",
+      });
+    }
+
+    if (uploadRecord.status === "completed") {
+      const existingMessage = uploadRecord.messageIds?.[0]
+        ? await Message.findById(uploadRecord.messageIds[0])
+        : null;
+
+      if (existingMessage) {
+        return res.status(200).json([existingMessage]);
+      }
+
+      return res.status(409).json({
+        message: "This upload has already been completed",
+      });
+    }
+
+    if (uploadRecord.status !== "uploading") {
+      return res.status(409).json({
+        message: "This upload cannot be started",
+      });
+    }
+
+    uploaded = await uploadImageToCloudinary(req.files[0]);
+
+    // Save the Cloudinary ID even if cancellation happened
+    // while Cloudinary was processing the image.
+    await ImageUpload.updateOne(
+      { clientUploadId },
+      {
+        $addToSet: {
+          cloudinaryPublicIds: uploaded.public_id,
+        },
+      }
     );
 
-    const messages = await Message.insertMany(
-      messageDocuments
+    // Check cancellation before creating a chat message.
+    uploadRecord = await ImageUpload.findOne({
+      clientUploadId,
+    });
+
+    if (!uploadRecord || uploadRecord.status === "cancelled") {
+      await cloudinary.uploader.destroy(uploaded.public_id, {
+        resource_type: "image",
+      });
+
+      return res.status(409).json({
+        message: "Image upload was cancelled",
+      });
+    }
+
+    savedMessage = await Message.create({
+      sender,
+      receiver,
+      text: caption.trim(),
+      mediaType: "image",
+      mediaUrl: uploaded.secure_url,
+      mediaPublicId: uploaded.public_id,
+      mediaFormat: uploaded.format,
+      mediaBytes: uploaded.bytes,
+      mediaWidth: uploaded.width,
+      mediaHeight: uploaded.height,
+      mediaGroupId: groupId,
+      mediaGroupIndex: groupIndex,
+      mediaGroupCount: groupCount,
+      replyTo: replyTo || null,
+      status: "sent",
+    });
+
+    // Register the message against this upload.
+    await ImageUpload.updateOne(
+      { clientUploadId },
+      {
+        $addToSet: {
+          messageIds: savedMessage._id,
+        },
+      }
     );
 
-    return res.status(201).json(messages);
+    // Cancellation may have arrived while the message was being saved.
+    uploadRecord = await ImageUpload.findOne({
+      clientUploadId,
+    });
+
+    if (!uploadRecord || uploadRecord.status === "cancelled") {
+      await Message.deleteOne({ _id: savedMessage._id });
+
+      await cloudinary.uploader.destroy(uploaded.public_id, {
+        resource_type: "image",
+      });
+
+      return res.status(409).json({
+        message: "Image upload was cancelled",
+      });
+    }
+
+    // Only mark completed if cancellation has not already won.
+    const completed = await ImageUpload.updateOne(
+      {
+        clientUploadId,
+        status: "uploading",
+      },
+      {
+        $set: {
+          status: "completed",
+        },
+      }
+    );
+
+    if (completed.modifiedCount === 0) {
+      await Message.deleteOne({ _id: savedMessage._id });
+
+      await cloudinary.uploader.destroy(uploaded.public_id, {
+        resource_type: "image",
+      });
+
+      return res.status(409).json({
+        message: "Image upload was cancelled",
+      });
+    }
+
+    return res.status(201).json([savedMessage]);
   } catch (error) {
-    // Clean up Cloudinary uploads if database creation fails.
-    await Promise.all(
-      uploadedImages.map((uploaded) =>
-        cloudinary.uploader.destroy(
-          uploaded.public_id,
-          { resource_type: "image" }
-        ).catch(() => null)
-      )
-    );
+    if (savedMessage?._id) {
+      await Message.deleteOne({ _id: savedMessage._id }).catch(() => null);
+    }
+
+    if (uploaded?.public_id) {
+      await cloudinary.uploader.destroy(uploaded.public_id, {
+        resource_type: "image",
+      }).catch(() => null);
+    }
+
+    if (uploadRecord?.clientUploadId) {
+      await ImageUpload.updateOne(
+        {
+          clientUploadId: uploadRecord.clientUploadId,
+          status: "uploading",
+        },
+        {
+          $set: { status: "failed" },
+        }
+      ).catch(() => null);
+    }
 
     return res.status(500).json({
       message: error.message,
     });
   }
 };
+
+
+/* ================= CANCEL IMAGE UPLOAD ================= */
+
+export const cancelImageUpload = async (req, res) => {
+  try {
+    const { clientUploadId, sender, receiver } = req.body;
+
+    if (
+      typeof clientUploadId !== "string" ||
+      !clientUploadId.trim() ||
+      !mongoose.isValidObjectId(sender) ||
+      !mongoose.isValidObjectId(receiver)
+    ) {
+      return res.status(400).json({
+        message: "Valid upload ID, sender and receiver are required",
+      });
+    }
+
+    let uploadRecord;
+
+    try {
+      uploadRecord = await ImageUpload.findOneAndUpdate(
+        { clientUploadId },
+        {
+          $set: { status: "cancelled" },
+          $setOnInsert: {
+            clientUploadId,
+            sender,
+            receiver,
+          },
+        },
+        {
+          new: true,
+          upsert: true,
+          setDefaultsOnInsert: true,
+        }
+      );
+    } catch (error) {
+      if (error.code !== 11000) throw error;
+
+      uploadRecord = await ImageUpload.findOneAndUpdate(
+        { clientUploadId },
+        { $set: { status: "cancelled" } },
+        { new: true }
+      );
+    }
+
+    if (
+      !uploadRecord ||
+      String(uploadRecord.sender) !== String(sender) ||
+      String(uploadRecord.receiver) !== String(receiver)
+    ) {
+      return res.status(403).json({
+        message: "Not allowed to cancel this upload",
+      });
+    }
+
+    // Remove any message already created for this upload.
+    if (uploadRecord.messageIds?.length) {
+      await Message.deleteMany({
+        _id: { $in: uploadRecord.messageIds },
+        sender,
+      });
+    }
+
+    // Remove any Cloudinary images already uploaded.
+    if (uploadRecord.cloudinaryPublicIds?.length) {
+      await Promise.all(
+        uploadRecord.cloudinaryPublicIds.map((publicId) =>
+          cloudinary.uploader.destroy(publicId, {
+            resource_type: "image",
+          }).catch(() => null)
+        )
+      );
+    }
+
+    return res.json({
+      success: true,
+      message: "Image upload cancelled",
+    });
+  } catch (error) {
+    return res.status(500).json({
+      message: error.message,
+    });
+  }
+};
+
+
+
 
 
 /* ================= GET MESSAGES ================= */

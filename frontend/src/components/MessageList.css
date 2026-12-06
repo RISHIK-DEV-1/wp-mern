@@ -1044,3 +1044,243 @@
     transform: rotate(360deg);
   }
 }
+/* ================= GROUPED IMAGE MESSAGES ================= */
+
+.message-image-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 3px;
+  width: min(280px, 65vw);
+  max-width: 100%;
+  overflow: hidden;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  box-sizing: border-box;
+}
+
+.message.sent .message-image-grid,
+.message.received .message-image-grid {
+  border: none;
+}
+
+/* Image tiles */
+
+.message-image-tile {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  aspect-ratio: 1 / 1;
+  overflow: hidden;
+  background: #111b21;
+  border: 1px solid rgba(174, 186, 193, 0.35);
+  border-radius: 5px;
+  box-sizing: border-box;
+  cursor: pointer;
+}
+
+.message.sent .message-image-tile {
+  border-color: rgba(0, 168, 132, 0.55);
+}
+
+.message.received .message-image-tile {
+  border-color: rgba(174, 186, 193, 0.4);
+}
+
+.message-image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* One image */
+
+.message-image-grid.single-image {
+  display: block;
+  width: min(280px, 65vw);
+  aspect-ratio: auto;
+}
+
+.message-image-grid.single-image .message-image-tile {
+  aspect-ratio: auto;
+  max-height: 360px;
+}
+
+.message-image-grid.single-image .message-image {
+  width: 100%;
+  height: auto;
+  max-height: 360px;
+  object-fit: contain;
+}
+
+/* Two images: */
+.message-image-grid.two-images {
+  width: min(280px, 65vw);
+  height: 240px;
+  aspect-ratio: auto;
+}
+
+.message-image-grid.two-images .message-image-tile {
+  height: 100%;
+  aspect-ratio: auto;
+}
+
+.message-image-grid.two-images .message-image {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* Three images: one large + two stacked */
+
+.message-image-grid.three-images {
+  width: min(280px, 65vw);
+  height: 240px;
+  aspect-ratio: auto;
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+}
+
+.message-image-grid.three-images .message-image-tile {
+  height: 100%;
+  aspect-ratio: auto;
+}
+
+.message-image-grid.three-images .message-image-tile:first-child {
+  grid-row: span 2;
+}
+
+.message-image-grid.three-images .message-image {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* Four or more: 2 x 2 */
+
+.message-image-grid.multiple-images {
+  aspect-ratio: 1 / 1;
+}
+
+/* +N overlay */
+
+.image-more-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  font-size: 27px;
+  font-weight: 600;
+}
+
+/* Transparent timestamp */
+
+.message-image-grid .image-message-time {
+  position: absolute;
+  right: 7px;
+  bottom: 7px;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  color: #fff;
+  font-size: 10px;
+  line-height: 1;
+  white-space: nowrap;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
+  z-index: 2;
+}
+
+.message-image-grid .image-message-time .msg-status-icon {
+  font-size: 14px;
+  top: 0;
+  margin-left: 2px;
+}
+
+.message-image-grid .image-message-time .msg-status-icon.read {
+  color: #53bdeb;
+}
+
+.message-image-grid .image-message-time .starred-icon {
+  color: #fff;
+}
+
+/* Reply button on additional images */
+
+.image-tile-reply {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 27px;
+  height: 27px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.48);
+  color: #fff;
+  font-size: 17px;
+  cursor: pointer;
+  z-index: 2;
+}
+
+/* Reactions on individual images */
+
+.image-tile-reactions {
+  position: absolute;
+  left: 5px;
+  bottom: 5px;
+  z-index: 2;
+  pointer-events: none;
+}
+
+/* Grey retry button */
+
+.image-upload-retry {
+  border: none;
+  border-radius: 20px;
+  padding: 9px 20px;
+  background: #69777e;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.image-upload-retry:hover {
+  background: #536168;
+}
+
+/* Mobile adaptation */
+
+@media (max-width: 700px) {
+  .message-image-grid {
+    width: min(260px, 68vw);
+  }
+
+  .message-image-grid.single-image {
+    width: min(260px, 68vw);
+  }
+
+  .message-image-grid.single-image .message-image-tile,
+  .message-image-grid.single-image .message-image {
+    max-height: 320px;
+  }
+}
+
+@media (max-width: 450px) {
+  .message-image-grid {
+    width: min(240px, 72vw);
+  }
+
+  .message-image-grid.single-image {
+    width: min(240px, 72vw);
+  }
+}

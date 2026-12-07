@@ -65,6 +65,16 @@
 
   border-top-right-radius: 2px;
 }
+/* Image message bubble - remove outer bubble styling */
+
+.message.image-message-bubble {
+  padding: 0;
+  background: #005c4b;
+  border: none;
+  box-shadow: none;
+  min-width: 0;
+  border-radius: 7px;
+}
 .message-row {
   transition: background 0.2s ease;
   display: flex;
@@ -323,50 +333,6 @@
    HIGHLIGHT TARGET MESSAGE
 ========================= */
 
-/*.highlight-message {
-  animation:
-    whatsappHighlight
-    2s ease;
-}
-
-@keyframes whatsappHighlight {
-  0% {
-    box-shadow:
-      0 0 0 9999px
-      rgba(
-        37,
-        211,
-        102,
-        0.25
-      ) inset;
-
-    transform: scale(1.02);
-  }
-
-  50% {
-    box-shadow:
-      0 0 0 9999px
-      rgba(
-        37,
-        211,
-        102,
-        0.14
-      ) inset;
-  }
-
-  100% {
-    box-shadow:
-      0 0 0 9999px
-      rgba(
-        37,
-        211,
-        102,
-        0
-      ) inset;
-
-    transform: scale(1);
-  }
-}*/
 .message-row {
   position: relative;
 }
@@ -924,13 +890,33 @@
    IMAGE CAPTION
 ========================= */
 
+/* =========================
+   IMAGE CAPTION
+========================= */
+
+/* =========================
+   IMAGE CAPTION
+========================= */
+
 .image-message-caption {
   display: block;
+
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
 
   margin-top: 5px;
 
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+  word-break: break-word;
+
+  box-sizing: border-box;
+}
+.message.image-message-bubble {
+  width: fit-content;
+  max-width: 72%;
+  min-width: 0;
 }
 
 /* =========================

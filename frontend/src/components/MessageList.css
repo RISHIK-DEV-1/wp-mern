@@ -889,34 +889,50 @@
 /* =========================
    IMAGE CAPTION
 ========================= */
-
-/* =========================
-   IMAGE CAPTION
-========================= */
-
-/* =========================
-   IMAGE CAPTION
-========================= */
-
-.image-message-caption {
-  display: block;
-
-  width: 100%;
-  max-width: 100%;
-  min-width: 0;
-
-  margin-top: 5px;
-
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  word-break: break-word;
-
-  box-sizing: border-box;
-}
 .message.image-message-bubble {
+  display: block;
   width: fit-content;
   max-width: 72%;
   min-width: 0;
+  padding: 0;
+  border: none;
+  box-shadow: none;
+  border-radius: 7px;
+}
+
+.image-message-caption {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  margin-top: 5px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.message.image-message-bubble .message-image-grid {
+  flex-shrink: 0;
+  max-width: 100%;
+}
+
+.message.image-message-bubble .image-message-caption {
+  align-self: stretch;
+  flex: none;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+/* Received image message background */
+.message.received.image-message-bubble {
+  background: #202c33;
+}
+
+/* Received image caption background */
+.message.received.image-message-bubble .image-message-caption {
+  background: #202c33;
+  color: #e9edef;
 }
 
 /* =========================
@@ -1083,19 +1099,25 @@
 /* One image */
 
 .message-image-grid.single-image {
-  display: block;
-  width: min(280px, 65vw);
+  display: inline-block;
+  width: fit-content;
+  max-width: min(280px, 65vw);
+  height: auto;
   aspect-ratio: auto;
 }
 
 .message-image-grid.single-image .message-image-tile {
+  width: fit-content;
+  max-width: 100%;
+  height: auto;
   aspect-ratio: auto;
-  max-height: 360px;
 }
 
 .message-image-grid.single-image .message-image {
-  width: 100%;
+  display: block;
+  width: auto;
   height: auto;
+  max-width: 100%;
   max-height: 360px;
   object-fit: contain;
 }
@@ -1252,10 +1274,14 @@
   }
 
   .message-image-grid.single-image {
-    width: min(260px, 68vw);
+    width: fit-content;
+    max-width: min(260px, 68vw);
   }
 
-  .message-image-grid.single-image .message-image-tile,
+  .message-image-grid.single-image .message-image-tile {
+    max-height: 320px;
+  }
+
   .message-image-grid.single-image .message-image {
     max-height: 320px;
   }
@@ -1267,6 +1293,7 @@
   }
 
   .message-image-grid.single-image {
-    width: min(240px, 72vw);
+    width: fit-content;
+    max-width: min(240px, 72vw);
   }
 }

@@ -922,12 +922,26 @@ if (
               }}
               onContextMenu={(e) => e.preventDefault()}
             >
-              <img
-                src={image.mediaUrl}
-                alt="Shared image"
-                className="message-image"
-                loading="lazy"
-              />
+               <img
+  src={image.mediaUrl}
+  alt="Shared image"
+  className="message-image"
+  loading="lazy"
+  onLoad={(e) => {
+    const grid = e.currentTarget.closest(
+      ".message-image-grid"
+    );
+
+    const bubble = grid?.closest(
+      ".image-message-bubble"
+    );
+
+    if (grid && bubble) {
+      bubble.style.width =
+        `${grid.getBoundingClientRect().width}px`;
+    }
+  }}
+/>
 
               {hasMoreImages && (
                 <div className="image-more-overlay">

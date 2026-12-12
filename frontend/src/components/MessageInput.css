@@ -1,18 +1,21 @@
 /* =========================
    REPLY BAR
 ========================= */
+.reply-bar-wrapper {
+  background: transparent;
+  padding: 8px 56px 0 6px; /* top | right (more) | bottom | left (small) */
+}
 
 .reply-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
 
-  background: #202c33;
-
-  padding: 10px 14px;
-
-  border-top: 1px solid #2a3942;
-  border-bottom: 1px solid #2a3942;
+  background: transparent;
+  border-radius: 10px;
+  border: 1px solid #35434a;
+  
+  padding: 8px 10px;
 
   animation: replySlideUp 0.22s ease;
 }
@@ -372,9 +375,9 @@
 ========================= */
 
 @media (max-width: 700px) {
-  .reply-bar {
-    padding: 10px;
-  }
+  .reply-bar-wrapper {
+  padding: 8px 56px 0 16px;
+}
 
   .message-input {
     padding: 8px 10px;
@@ -832,14 +835,16 @@
 .reply-image-text {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 10px;
+  justify-content: flex-start;
+  gap: 6px;
+
 
   min-width: 0;
   max-width: 100%;
 }
 
 .reply-image-text span {
+  flex: 0 1 auto;
   min-width: 0;
 
   overflow: hidden;
@@ -897,5 +902,51 @@
 
   .image-preview-footer {
     padding: 12px;
+  }
+}
+/* =========================
+   REPLY BAR THUMBNAIL
+========================= */
+
+.reply-bar-content {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.reply-bar-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  margin-left: 10px;
+}
+
+.reply-bar-thumbnail {
+  display: block;
+  width: 42px;
+  height: 42px;
+  flex-shrink: 0;
+
+  object-fit: cover;
+
+  border: 1px solid rgba(174, 186, 193, 0.35);
+  border-radius: 5px;
+  background: #111b21;
+}
+
+.reply-bar-right .reply-close {
+  flex-shrink: 0;
+}
+
+@media (max-width: 450px) {
+  .reply-bar-thumbnail {
+    width: 38px;
+    height: 38px;
+  }
+
+  .reply-bar-right {
+    gap: 5px;
+    margin-left: 6px;
   }
 }

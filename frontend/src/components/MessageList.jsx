@@ -1131,6 +1131,7 @@ const handleViewerDoubleClick = () => {
             <MdReply />
           </button>
           {/* REPLY PREVIEW */}
+
 {message.replyTo && !message.deletedForEveryone && (
   <div
     className={`reply-preview ${
@@ -1142,29 +1143,54 @@ const handleViewerDoubleClick = () => {
       scrollToMessage(message.replyTo?._id)
     }
   >
-    <div className="reply-author">
-      {String(message.replyTo?.sender) === String(user._id)
-        ? "You"
-        : selectedUser?.name}
+    <div className="reply-preview-content">
+      <div className="reply-author">
+        {String(message.replyTo?.sender) === String(user._id)
+          ? "You"
+          : selectedUser?.name}
+      </div>
+
+      {message.replyTo?.deletedForEveryone ? (
+        <div className="reply-preview-text">
+          Deleted message
+        </div>
+      ) : message.replyTo?.mediaType === "image" ? (
+           <div className="reply-preview-media">  
+      {Number(message.replyTo?.mediaGroupCount) > 1 ? (  
+        <>  
+          <MdImage className="reply-preview-image-icon" />  
+
+          <span className="reply-preview-text">  
+            {message.replyTo.mediaGroupCount} Photos  
+          </span>  
+        </>  
+      ) : (  
+        <>  
+          <MdImage className="reply-preview-image-icon" />  
+
+          <span className="reply-preview-text">  
+            {message.replyTo?.text?.trim() || "Photo"}  
+          </span>  
+        </>  
+      )}  
+    </div>  
+      ) : (
+        <div className="reply-preview-text">
+          {message.replyTo?.text}
+        </div>
+      )}
     </div>
 
-    {message.replyTo?.deletedForEveryone ? (
-      <div className="reply-preview-text">
-        Deleted message
-      </div>
-    ) : message.replyTo?.mediaType === "image" ? (
-      <div className="reply-preview-media">
-  <span className="reply-preview-text">
-    {message.replyTo?.text?.trim() || "Photo"}
-  </span>
-
-  <MdImage className="reply-preview-image-icon" />
-</div>
-    ) : (
-      <div className="reply-preview-text">
-        {message.replyTo?.text}
-      </div>
-    )}
+    {message.replyTo?.mediaType === "image" &&
+      Number(message.replyTo?.mediaGroupCount || 1) === 1 &&
+      message.replyTo?.mediaUrl &&
+      !message.replyTo?.deletedForEveryone && (
+        <img
+          src={message.replyTo.mediaUrl}
+          alt="Replied image"
+          className="reply-preview-thumbnail"
+        />
+      )}
   </div>
 )}
 {/* MESSAGE CONTENT */}

@@ -543,10 +543,20 @@ const retrySingleImage = useCallback(
 
   /* ================= REPLY USER ================= */
 
-  const replyUserName =
-    String(replyMessage?.sender) === String(user?._id)
-      ? "You"
-      : selectedUser?.name;
+const replyUserName =
+  String(replyMessage?.sender) === String(user?._id)
+    ? "You"
+    : selectedUser?.name;
+
+const isReplyImage =
+  replyMessage?.mediaType === "image";
+
+const replyImageCount = Math.max(
+  1,
+  Number(replyMessage?.mediaGroupCount) || 1
+);
+
+const isMultipleReplyImages = replyImageCount > 1;
 
   /* ================= RENDER ================= */
 
@@ -653,43 +663,69 @@ const retrySingleImage = useCallback(
 
       {/* ================= REPLY BAR ================= */}
 
-      {replyMessage && (
-        <div className="reply-bar">
-          <div className="reply-bar-left">
-            <MdReply className="reply-icon" />
+{replyMessage && (
+  <div className="reply-bar-wrapper">
+  <div className="reply-bar">
+    <div className="reply-bar-left">
+      <MdReply className="reply-icon" />
 
-            <div>
-              <div className="reply-title">{replyUserName}</div>
-
-              <div
-                className={`reply-text ${
-                  replyMessage.mediaType === "image"
-                    ? "reply-image-text"
-                    : ""
-                }`}
-              >
-                {replyMessage.mediaType === "image" ? (
-                  <>
-                    <MdImage className="reply-bar-image-icon" />
-                    <span>
-                      {replyMessage.text?.trim() || "Photo"}
-                    </span>
-                  </>
-                ) : (
-                  replyMessage.text
-                )}
-              </div>
-            </div>
-          </div>
-
-          <button
-            className="reply-close"
-            onClick={() => setReplyMessage(null)}
-          >
-            <MdClose />
-          </button>
+      <div className="reply-bar-content">
+        <div className="reply-title">
+          {replyUserName}
         </div>
-      )}
+
+        <div
+          className={`reply-text ${
+            isReplyImage ? "reply-image-text" : ""
+          }`}
+        >
+          {isReplyImage ? (
+            isMultipleReplyImages ? (
+              <>
+                <MdImage className="reply-bar-image-icon" />
+                <span>
+                  {replyImageCount} Photos
+                </span>
+              </>
+            ) : (
+              <>
+                <MdImage className="reply-bar-image-icon" />
+                <span>
+                  {replyMessage.text?.trim() || "Photo"}
+                </span>
+              </>
+            )
+          ) : (
+            replyMessage.text
+          )}
+        </div>
+      </div>
+    </div>
+
+    <div className="reply-bar-right">
+      {isReplyImage &&
+        !isMultipleReplyImages &&
+        replyMessage.mediaUrl &&
+        !replyMessage.deletedForEveryone && (
+          <img
+            src={replyMessage.mediaUrl}
+            alt="Reply image"
+            className="reply-bar-thumbnail"
+          />
+        )}
+
+      <button
+        type="button"
+        className="reply-close"
+        onClick={() => setReplyMessage(null)}
+        aria-label="Cancel reply"
+      >
+        <MdClose />
+      </button>
+    </div>
+  </div>
+ </div>
+)}
 
       {/* ================= INPUT AREA ================= */}
 

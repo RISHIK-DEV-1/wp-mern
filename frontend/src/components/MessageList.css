@@ -942,14 +942,14 @@
 .reply-preview-media {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 10px;
+  justify-content: flex-start;
+  gap: 6px;
 
   min-width: 0;
 }
 
 .reply-preview-media .reply-preview-text {
-  flex: 1;
+  flex: 0 1 auto;
   min-width: 0;
 
   overflow: hidden;
@@ -1465,3 +1465,40 @@
     right: 6px;
   }
 }
+/* =========================
+   REPLY PREVIEW THUMBNAIL
+========================= */
+
+.reply-preview {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.reply-preview-content {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.reply-preview-thumbnail {
+  display: block;
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+
+  object-fit: cover;
+
+  border: 1px solid rgba(174, 186, 193, 0.35);
+  border-radius: 5px;
+  background: #111b21;
+}
+
+@media (max-width: 450px) {
+  .reply-preview-thumbnail {
+    width: 40px;
+    height: 40px;
+  }
+} 
+ 

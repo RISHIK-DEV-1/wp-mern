@@ -15,6 +15,9 @@ import {
   MdBlock,
   MdImage,
   MdClose,
+  MdDownload,
+  MdChevronLeft,
+  MdChevronRight,
 } from "react-icons/md";
 
 import EmojiPicker from "emoji-picker-react";
@@ -78,7 +81,27 @@ const unreadDividerRef = useRef(null);
   const [pickerTarget, setPickerTarget] = useState(null);
   const [selectedMessageId, setSelectedMessageId] =
   useState(null);
+  /* ================= IMAGE VIEWER ================= */
 
+const [imageViewer, setImageViewer] = useState(null);
+const [viewerScale, setViewerScale] = useState(1);
+const [viewerPosition, setViewerPosition] = useState({
+  x: 0,
+  y: 0,
+});
+const viewerHistoryActive = useRef(false);
+const viewerGesture = useRef({
+  initialDistance: 0,
+  initialScale: 1,
+  startX: 0,
+  startY: 0,
+  lastX: 0,
+  lastY: 0,
+  lastTap: 0,
+  wasPinching: false,
+});
+
+const suppressImageClick = useRef(false);
   const toggleMessageSelection = (
   messageId
 ) => {
@@ -447,6 +470,77 @@ setTimeout(() => {
       "";
   };
 }, [pickerTarget]);
+
+/* ================= IMAGE VIEWER LOCK / KEYBOARD ================= */
+
+useEffect(() => {
+  if (!imageViewer) return;
+
+  const previousOverflow = document.body.style.overflow;
+  document.body.style.overflow = "hidden";
+
+  const handleKeyDown = (e) => {
+    if (e.key === "Escape") {
+      closeImageViewer();
+    }
+
+    if (e.key === "ArrowLeft") {
+      navigateViewer(-1);
+    }
+
+    if (e.key === "ArrowRight") {
+      navigateViewer(1);
+    }
+  };
+
+  window.addEventListener("keydown", handleKeyDown);
+
+  return () => {
+    document.body.style.overflow = previousOverflow;
+    window.removeEventListener("keydown", handleKeyDown);
+  };
+}, [imageViewer]);
+
+
+/* ================= PHONE BACK NAVIGATION ================= */
+
+useEffect(() => {
+  const handlePopState = (event) => {
+    if (!viewerHistoryActive.current) return;
+
+    // Remove the temporary marker from the
+    // history entry underneath the image viewer.
+    if (event.state?.__imageViewerReturn) {
+      const {
+        __imageViewerReturn,
+        ...previousState
+      } = event.state;
+
+      window.history.replaceState(
+        previousState,
+        ""
+      );
+    }
+
+    viewerHistoryActive.current = false;
+
+    setImageViewer(null);
+    resetViewerZoom();
+  };
+
+  window.addEventListener(
+    "popstate",
+    handlePopState
+  );
+
+  return () => {
+    window.removeEventListener(
+      "popstate",
+      handlePopState
+    );
+  };
+}, []);
+
   /* ================= STATUS ICON ================= */
 
   const getStatusIcon = (message) => {
@@ -654,6 +748,209 @@ if (
 
   container.scrollTop =
     container.scrollHeight;
+};
+
+/* ================= IMAGE VIEWER FUNCTIONS ================= */
+
+const resetViewerZoom = () => {
+  setViewerScale(1);
+  setViewerPosition({ x: 0, y: 0 });
+};
+
+const closeImageViewer = () => {
+  if (viewerHistoryActive.current) {
+    window.history.back();
+    return;
+  }
+
+  setImageViewer(null);
+  resetViewerZoom();
+};
+
+
+const openImageViewer = (imageGroup, image) => {
+  if (
+    !image?.mediaUrl ||
+    isUploadingImage(image) ||
+    isRetryableImage(image) ||
+    image.deletedForEveryone
+  ) {
+    return;
+  }
+
+  const availableImages = imageGroup.filter(
+    (item) =>
+      item.mediaUrl &&
+      !isUploadingImage(item) &&
+      !isRetryableImage(item) &&
+      !item.deletedForEveryone
+  );
+
+  const selectedIndex = availableImages.findIndex(
+    (item) => item._id === image._id
+  );
+
+  if (selectedIndex === -1) return;
+
+  if (!viewerHistoryActive.current) {
+    const currentState =
+      window.history.state &&
+      typeof window.history.state === "object"
+        ? window.history.state
+        : {};
+
+    // Mark the current Chat history entry.
+    window.history.replaceState(
+      {
+        ...currentState,
+        __imageViewerReturn: true,
+      },
+      ""
+    );
+
+    // Create a separate history entry for the viewer.
+    window.history.pushState(
+      {
+        ...currentState,
+        __imageViewer: true,
+      },
+      ""
+    );
+
+    viewerHistoryActive.current = true;
+  }
+
+  setImageViewer({
+    images: availableImages,
+    index: selectedIndex,
+  });
+
+  resetViewerZoom();
+};
+
+
+const navigateViewer = (direction) => {
+  setImageViewer((prev) => {
+    if (!prev || prev.images.length <= 1) return prev;
+
+    const nextIndex =
+      (prev.index + direction + prev.images.length) %
+      prev.images.length;
+
+    return {
+      ...prev,
+      index: nextIndex,
+    };
+  });
+
+  resetViewerZoom();
+};
+
+const getTouchDistance = (touch1, touch2) => {
+  const dx = touch2.clientX - touch1.clientX;
+  const dy = touch2.clientY - touch1.clientY;
+
+  return Math.sqrt(dx * dx + dy * dy);
+};
+
+const handleViewerTouchStart = (e) => {
+  const gesture = viewerGesture.current;
+
+  if (e.touches.length === 2) {
+    gesture.initialDistance = getTouchDistance(
+      e.touches[0],
+      e.touches[1]
+    );
+
+    gesture.initialScale = viewerScale;
+    gesture.wasPinching = true;
+    return;
+  }
+
+  if (e.touches.length === 1 && viewerScale > 1) {
+    gesture.startX = e.touches[0].clientX;
+    gesture.startY = e.touches[0].clientY;
+
+    gesture.lastX = viewerPosition.x;
+    gesture.lastY = viewerPosition.y;
+  }
+};
+
+const handleViewerTouchMove = (e) => {
+  const gesture = viewerGesture.current;
+
+  if (e.touches.length === 2) {
+    e.preventDefault();
+
+    const currentDistance = getTouchDistance(
+      e.touches[0],
+      e.touches[1]
+    );
+
+    if (!gesture.initialDistance) return;
+
+    const nextScale =
+      gesture.initialScale *
+      (currentDistance / gesture.initialDistance);
+
+    setViewerScale(
+      Math.min(4, Math.max(1, nextScale))
+    );
+
+    return;
+  }
+
+  if (e.touches.length === 1 && viewerScale > 1) {
+    e.preventDefault();
+
+    const deltaX =
+      e.touches[0].clientX - gesture.startX;
+
+    const deltaY =
+      e.touches[0].clientY - gesture.startY;
+
+    setViewerPosition({
+      x: gesture.lastX + deltaX,
+      y: gesture.lastY + deltaY,
+    });
+  }
+};
+
+const handleViewerTouchEnd = () => {
+  const gesture = viewerGesture.current;
+
+  if (gesture.wasPinching) {
+    gesture.wasPinching = false;
+    gesture.initialDistance = 0;
+
+    if (viewerScale < 1.05) {
+      resetViewerZoom();
+    }
+
+    return;
+  }
+
+  const now = Date.now();
+
+  if (now - gesture.lastTap < 280) {
+    if (viewerScale > 1) {
+      resetViewerZoom();
+    } else {
+      setViewerScale(2.5);
+    }
+
+    gesture.lastTap = 0;
+  } else {
+    gesture.lastTap = now;
+  }
+};
+
+const handleViewerDoubleClick = () => {
+  if (viewerScale > 1) {
+    resetViewerZoom();
+  } else {
+    setViewerScale(2.5);
+  }
 };
   return (
     <div
@@ -902,12 +1199,20 @@ if (
               key={image._id}
               className="message-image-tile"
               onClick={(e) => {
-                e.stopPropagation();
+  e.stopPropagation();
 
-                if (selectedMessages.length > 0) {
-                  toggleMessageSelection(image._id);
-                }
-              }}
+  if (suppressImageClick.current) {
+    suppressImageClick.current = false;
+    return;
+  }
+
+  if (selectedMessages.length > 0) {
+    toggleMessageSelection(image._id);
+    return;
+  }
+
+  openImageViewer(imageGroup, image);
+}}
               onTouchStart={(e) => {
                 e.stopPropagation();
                 handleTouchStart(e, image);
@@ -917,9 +1222,22 @@ if (
                 handleTouchMove(e, image);
               }}
               onTouchEnd={(e) => {
-                e.stopPropagation();
-                handleTouchEnd(e, image);
-              }}
+  e.stopPropagation();
+
+  const deltaX =
+    e.changedTouches[0].clientX -
+    touchStartX.current;
+
+  if (deltaX > 30) {
+    suppressImageClick.current = true;
+
+    setTimeout(() => {
+      suppressImageClick.current = false;
+    }, 400);
+  }
+
+  handleTouchEnd(e, image);
+}}
               onContextMenu={(e) => e.preventDefault()}
             >
                <img
@@ -1103,6 +1421,106 @@ if (
 </React.Fragment>
 );
 })}
+{/* ================= FULL-SCREEN IMAGE VIEWER ================= */}
+
+{imageViewer && (() => {
+  const currentImage =
+    imageViewer.images[imageViewer.index];
+
+  return (
+    <div
+      className="image-viewer-overlay"
+      onClick={closeImageViewer}
+    >
+      {/* TOOLBAR */}
+
+      <div
+        className="image-viewer-toolbar"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="image-viewer-toolbar-left">
+          <button
+            type="button"
+            className="image-viewer-action"
+            onClick={closeImageViewer}
+            aria-label="Close image viewer"
+          >
+            <MdClose />
+          </button>
+
+          <span className="image-viewer-count">
+            {imageViewer.index + 1} /{" "}
+            {imageViewer.images.length}
+          </span>
+        </div>
+
+        <div className="image-viewer-toolbar-right">
+          <a
+            className="image-viewer-action"
+            href={currentImage.mediaUrl}
+            download
+            target="_blank"
+            rel="noreferrer"
+            aria-label="Download image"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <MdDownload />
+          </a>
+        </div>
+      </div>
+
+      {/* IMAGE DISPLAY */}
+
+      <div
+        className="image-viewer-stage"
+        onClick={(e) => e.stopPropagation()}
+        onTouchStart={handleViewerTouchStart}
+        onTouchMove={handleViewerTouchMove}
+        onTouchEnd={handleViewerTouchEnd}
+      >
+        <img
+          key={currentImage._id}
+          src={currentImage.mediaUrl}
+          alt="Full-screen shared image"
+          className="image-viewer-image"
+          draggable={false}
+          onDoubleClick={handleViewerDoubleClick}
+          style={{
+            transform: `translate(${viewerPosition.x}px, ${viewerPosition.y}px) scale(${viewerScale})`,
+          }}
+        />
+
+        {imageViewer.images.length > 1 && (
+          <>
+            <button
+              type="button"
+              className="image-viewer-nav image-viewer-prev"
+              onClick={(e) => {
+                e.stopPropagation();
+                navigateViewer(-1);
+              }}
+              aria-label="Previous image"
+            >
+              <MdChevronLeft />
+            </button>
+
+            <button
+              type="button"
+              className="image-viewer-nav image-viewer-next"
+              onClick={(e) => {
+                e.stopPropagation();
+                navigateViewer(1);
+              }}
+              aria-label="Next image"
+            >
+              <MdChevronRight />
+            </button>
+          </>
+        )}
+      </div>
+    </div>
+  );
+})()}
 {pickerTarget && (
   <>
     <div

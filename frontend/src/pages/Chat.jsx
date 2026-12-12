@@ -130,18 +130,26 @@ useEffect(() => {
     historyPushed.current = false;
   }
 }, [selectedUser, isMobile]);
-  /* ================= MOBILE BACK BUTTON ================= */
+  
+/* ================= MOBILE BACK BUTTON ================= */
 
 useEffect(() => {
-  const handlePopState = () => {
-  if (isMobile && selectedUser) {
-    setSelectedUser(null);
+  const handlePopState = (event) => {
 
-    localStorage.removeItem("selectedChat");
+    // The Back action belongs to the image viewer.
+    // Do not close the selected chat.
+    if (event.state?.__imageViewerReturn) {
+      return;
+    }
 
-    historyPushed.current = false;
-  }
-};
+    if (isMobile && selectedUser) {
+      setSelectedUser(null);
+
+      localStorage.removeItem("selectedChat");
+
+      historyPushed.current = false;
+    }
+  };
 
   window.addEventListener(
     "popstate",
@@ -155,6 +163,7 @@ useEffect(() => {
     );
   };
 }, [isMobile, selectedUser]);
+
   /* ================= RESPONSIVE ================= */
 
   useEffect(() => {

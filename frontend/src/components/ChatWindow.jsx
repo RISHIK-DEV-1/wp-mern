@@ -6,7 +6,7 @@ import React, {
   useCallback,
 } from "react";
 import ChatHeader from "./ChatHeader";
-import MessageList from "./MessageList";
+import MessageList from "./MessageList/MessageList";
 import MessageInput from "./MessageInput";
 import socket from "../utils/socket";
 import { AuthContext } from "../context/AuthContext";

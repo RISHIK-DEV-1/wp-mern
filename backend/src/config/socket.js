@@ -162,8 +162,9 @@ socket.on(
 
         await msg.save();
 
-        const updatedMessage = await Message.findById(messageId)
-          .populate("replyTo", "text sender");
+       const updatedMessage = await Message.findById(messageId)
+  .populate("replyTo", "text sender")
+  .populate("reactions.user", "name email avatar");
 
         const receiverSocketId = onlineUsers.get(String(updatedMessage.receiver));
         const senderSocketId = onlineUsers.get(String(updatedMessage.sender));

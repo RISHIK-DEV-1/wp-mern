@@ -8,7 +8,7 @@ import {
 } from "react-router-dom";
 
 import { FiMoreVertical } from "react-icons/fi";
-import { MdBlock } from "react-icons/md";
+import { MdBlock, MdImage } from "react-icons/md";
 import {
   FiSearch,
   FiPlus,
@@ -186,45 +186,42 @@ export default function Sidebar({
     }
   }, [user?._id]);
 
-  /* ================= MOVE CHAT TO TOP ================= */
+/* ================= MOVE CHAT TO TOP ================= */
 
-  const moveChatToTop = (
-    userId,
-    messageText,
-    messageTime,
-    senderId
-  ) => {
-    setChats((prev) => {
-      const updated = [...prev];
+const moveChatToTop = (
+  userId,
+  messageText,
+  messageTime,
+  senderId,
+  messageType
+) => {
+  setChats((prev) => {
+    const updated = [...prev];
 
-      const index = updated.findIndex(
-        (chat) =>
-          String(chat.user._id) ===
-          String(userId)
-      );
+    const index = updated.findIndex(
+      (chat) =>
+        String(chat.user._id) === String(userId)
+    );
 
-      /* New conversation */
+    // New conversation
+    if (index === -1) {
+      fetchChats();
+      return prev;
+    }
 
-      if (index === -1) {
-        fetchChats();
-        return prev;
-      }
+    const chat = {
+      ...updated[index],
+      lastMessage: messageText,
+      lastMessageType: messageType || "text",
+      lastMessageTime: messageTime,
+      lastSender: senderId,
+    };
 
-      const chat = {
-        ...updated[index],
+    updated.splice(index, 1);
 
-        lastMessage: messageText,
-
-        lastMessageTime: messageTime,
-
-        lastSender: senderId,
-      };
-
-      updated.splice(index, 1);
-
-      return [chat, ...updated];
-    });
-  };
+    return [chat, ...updated];
+  });
+};
 
   /* ================= REAL TIME ================= */
 
@@ -235,24 +232,33 @@ export default function Sidebar({
       fetchUnreadCounts();
     };
 
-    const handleReceiveMessage = (
-      message
-    ) => {
-      fetchUnreadCounts();
+    const handleReceiveMessage = (message) => {
+  fetchUnreadCounts();
 
-      const otherUserId =
-        String(message.sender) ===
-        String(user._id)
-          ? String(message.receiver)
-          : String(message.sender);
+  const otherUserId =
+    String(message.sender) === String(user._id)
+      ? String(message.receiver)
+      : String(message.sender);
 
-      moveChatToTop(
-        otherUserId,
-        message.text,
-        message.createdAt,
-        message.sender
-      );
-    };
+  let lastMessage = message.text || "";
+
+  if (message.deletedForEveryone) {
+    lastMessage =
+      String(message.sender) === String(user._id)
+        ? "You deleted this message"
+        : "This message was deleted";
+  } else if (message.mediaType === "image") {
+    lastMessage = message.text?.trim() || "Photo";
+  }
+
+  moveChatToTop(
+    otherUserId,
+    lastMessage,
+    message.createdAt,
+    message.sender,
+    message.mediaType || "text"
+  );
+};
 
     socket.on(
       "unreadCountUpdated",
@@ -545,32 +551,24 @@ export default function Sidebar({
                     >
 
                       {isTyping ? (
+  "typing..."
+) : chat.lastMessage === "This message was deleted" ||
+  chat.lastMessage === "You deleted this message" ? (
+  <>
+    <MdBlock className="sidebar-deleted-icon" />
+    {chat.lastMessage}
+  </>
+) : (
+  <>
+    {String(chat.lastSender) === String(user._id) && "You: "}
 
-                        "typing..."
+    {chat.lastMessageType === "image" && (
+      <MdImage className="sidebar-image-icon" />
+    )}
 
-                      ) : chat.lastMessage ===
-                          "This message was deleted" ||
-                        chat.lastMessage ===
-                          "You deleted this message" ? (
-
-                        <>
-                          <MdBlock className="sidebar-deleted-icon" />
-                          {chat.lastMessage}
-                        </>
-
-                      ) : String(
-                          chat.lastSender
-                        ) === String(
-                          user._id
-                        ) ? (
-
-                        `You: ${chat.lastMessage}`
-
-                      ) : (
-
-                        chat.lastMessage
-
-                      )}
+    {chat.lastMessage}
+  </>
+)}
 
                     </p>
 

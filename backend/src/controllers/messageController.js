@@ -468,10 +468,11 @@ export const getMessages = async (req, res) => {
         $ne: senderId,
       },
     })
-      .populate(
+            .populate(
         "replyTo",
-        "text sender mediaType mediaUrl deletedForEveryone"
+        "text sender mediaType mediaUrl mediaGroupId mediaGroupIndex mediaGroupCount deletedForEveryone"
       )
+      .populate("reactions.user", "name email avatar")
       .sort({ createdAt: 1 });
 
     const firstUnread = messages.find(
@@ -672,12 +673,12 @@ export const getChatPreviews = async (req, res) => {
           message.mediaType === "image" &&
           !message.text?.trim()
         ) {
-          lastMessage = "📷 Photo";
+          lastMessage = "Photo";
         } else if (
           message.mediaType === "image" &&
           message.text?.trim()
         ) {
-          lastMessage = `📷 ${message.text}`;
+          lastMessage = message.text;
         }
 
         chats[otherUserId] = {
@@ -746,9 +747,9 @@ export const toggleReaction = async (req, res) => {
 
     const updatedMessage = await Message.findById(messageId)
       .populate(
-        "replyTo",
-        "text sender mediaType mediaUrl deletedForEveryone"
-      );
+  "replyTo",
+  "text sender mediaType mediaUrl mediaGroupId mediaGroupIndex mediaGroupCount deletedForEveryone"
+);
 
     res.json(updatedMessage);
   } catch (error) {
@@ -789,9 +790,9 @@ export const toggleStar = async (req, res) => {
 
     const updatedMessage = await Message.findById(messageId)
       .populate(
-        "replyTo",
-        "text sender mediaType mediaUrl deletedForEveryone"
-      );
+  "replyTo",
+  "text sender mediaType mediaUrl mediaGroupId mediaGroupIndex mediaGroupCount deletedForEveryone"
+);
 
     res.json(updatedMessage);
   } catch (error) {
@@ -813,9 +814,9 @@ export const getStarredMessages = async (req, res) => {
       .populate("sender", "name email avatar lastSeen")
       .populate("receiver", "name email avatar lastSeen")
       .populate(
-        "replyTo",
-        "text sender mediaType mediaUrl deletedForEveryone"
-      )
+  "replyTo",
+  "text sender mediaType mediaUrl mediaGroupId mediaGroupIndex mediaGroupCount deletedForEveryone"
+)
       .sort({
         createdAt: -1,
       });

@@ -9,27 +9,20 @@ import React, {
 
 import {
   MdReply,
-  MdAddReaction,
   MdDone,
   MdDoneAll,
   MdBlock,
   MdImage,
   MdClose,
-  MdDownload,
-  MdChevronLeft,
-  MdChevronRight,
 } from "react-icons/md";
-
-import EmojiPicker from "emoji-picker-react";
+import MessageReactions from "./features/MessageReactions";
 import { MdStar } from "react-icons/md";
-import API from "../utils/axios";
-import socket from "../utils/socket";
+import API from "../../utils/axios";
+import socket from "../../utils/socket";
 import { MdKeyboardDoubleArrowDown } from "react-icons/md";
-import { AuthContext } from "../context/AuthContext";
-
+import { AuthContext } from "../../context/AuthContext";
+import ImageViewer from "./features/ImageViewer";
 import "./MessageList.css";
-
-const QUICK_REACTIONS = ["👍", "❤️", "😂", "😮", "😢", "🙏"];
 
 export default function MessageList({
   selectedUser,
@@ -45,6 +38,35 @@ export default function MessageList({
 }) {
   const { user } = useContext(AuthContext);
   const navigate = useNavigate();
+  const [contacts, setContacts] = useState([]);
+
+useEffect(() => {
+  if (!user?._id) return;
+
+  let isActive = true;
+
+  const fetchContacts = async () => {
+    try {
+      const { data } = await API.get(`/contacts/${user._id}`);
+
+      if (isActive) {
+        setContacts(Array.isArray(data) ? data : []);
+      }
+    } catch (error) {
+      console.error("Failed to fetch contacts:", error.message);
+
+      if (isActive) {
+        setContacts([]);
+      }
+    }
+  };
+
+  fetchContacts();
+
+  return () => {
+    isActive = false;
+  };
+}, [user?._id]);
 const location = useLocation();
 
 const hasJumped = useRef(false);
@@ -75,46 +97,17 @@ const unreadDividerRef = useRef(null);
   const touchStartY = useRef(0);
   const touchEndX = useRef(0);
   const longPressTimer = useRef(null);
-
+  const suppressImageClick = useRef(false);
+  const suppressNextClick = useRef(false);
+  const longPressClickTimer = useRef(null);
   const [swipingId, setSwipingId] = useState(null);
   const [swipeDistance, setSwipeDistance] = useState(0);
-  const [pickerTarget, setPickerTarget] = useState(null);
   const [selectedMessageId, setSelectedMessageId] =
   useState(null);
-  /* ================= IMAGE VIEWER ================= */
+  /* ================= IMAGE VIEWER REQUEST ================= */
 
-const [imageViewer, setImageViewer] = useState(null);
-const [viewerScale, setViewerScale] = useState(1);
-const [viewerPosition, setViewerPosition] = useState({
-  x: 0,
-  y: 0,
-});
-const viewerHistoryActive = useRef(false);
-const viewerGesture = useRef({
-  initialDistance: 0,
-  initialScale: 1,
-  startX: 0,
-  startY: 0,
-  lastX: 0,
-  lastY: 0,
-  lastTap: 0,
-  wasPinching: false,
-});
-
-const suppressImageClick = useRef(false);
-  const toggleMessageSelection = (
-  messageId
-) => {
-  setSelectedMessages((prev) => {
-    if (prev.includes(messageId)) {
-      return prev.filter(
-        (id) => id !== messageId
-      );
-    }
-
-    return [...prev, messageId];
-  });
-};
+const [imageViewerRequest, setImageViewerRequest] =
+  useState(null);
   /* ================= FETCH ================= */
 
   const fetchMessages = async () => {
@@ -150,7 +143,6 @@ const suppressImageClick = useRef(false);
   useEffect(() => {
   if (selectedMessages.length !== 1) {
     setSelectedMessageId(null);
-    setPickerTarget(null);
   }
 }, [selectedMessages]);
   /* ================= SOCKET ================= */
@@ -455,91 +447,9 @@ setTimeout(() => {
 
   tryJump();
 }, [jumpToMessageId, messages]);
-  /*===== EMOJI PICKER LOCK SCROLL ====== */
-  useEffect(() => {
-  if (pickerTarget) {
-    document.body.style.overflow =
-      "hidden";
-  } else {
-    document.body.style.overflow =
-      "";
-  }
-
-  return () => {
-    document.body.style.overflow =
-      "";
-  };
-}, [pickerTarget]);
-
-/* ================= IMAGE VIEWER LOCK / KEYBOARD ================= */
-
-useEffect(() => {
-  if (!imageViewer) return;
-
-  const previousOverflow = document.body.style.overflow;
-  document.body.style.overflow = "hidden";
-
-  const handleKeyDown = (e) => {
-    if (e.key === "Escape") {
-      closeImageViewer();
-    }
-
-    if (e.key === "ArrowLeft") {
-      navigateViewer(-1);
-    }
-
-    if (e.key === "ArrowRight") {
-      navigateViewer(1);
-    }
-  };
-
-  window.addEventListener("keydown", handleKeyDown);
-
-  return () => {
-    document.body.style.overflow = previousOverflow;
-    window.removeEventListener("keydown", handleKeyDown);
-  };
-}, [imageViewer]);
 
 
-/* ================= PHONE BACK NAVIGATION ================= */
 
-useEffect(() => {
-  const handlePopState = (event) => {
-    if (!viewerHistoryActive.current) return;
-
-    // Remove the temporary marker from the
-    // history entry underneath the image viewer.
-    if (event.state?.__imageViewerReturn) {
-      const {
-        __imageViewerReturn,
-        ...previousState
-      } = event.state;
-
-      window.history.replaceState(
-        previousState,
-        ""
-      );
-    }
-
-    viewerHistoryActive.current = false;
-
-    setImageViewer(null);
-    resetViewerZoom();
-  };
-
-  window.addEventListener(
-    "popstate",
-    handlePopState
-  );
-
-  return () => {
-    window.removeEventListener(
-      "popstate",
-      handlePopState
-    );
-  };
-}, []);
 
   /* ================= STATUS ICON ================= */
 
@@ -624,59 +534,70 @@ setTimeout(() => {
 
   /* ================= REACTIONS ================= */
 
-  const sendReaction = async (messageId, emoji) => {
-    socket.emit("reactMessage", {
-      messageId,
-      userId: user._id,
-      emoji,
-    });
+  const sendReaction = (messageId, emoji) => {
+  // Exit message selection mode.
+  setSelectedMessages([]);
+  setSelectedMessageId(null);
 
-    setSelectedMessageId(null);
-    setPickerTarget(null);
-  };
+  socket.emit("reactMessage", {
+    messageId,
+    userId: user._id,
+    emoji,
+  });
+};
 
-  const renderReactions = (message) => {
-    if (!message.reactions?.length) return null;
 
-    const grouped = {};
+/* ================= MESSAGE SELECTION ================= */
 
-    message.reactions.forEach((r) => {
-      grouped[r.emoji] = (grouped[r.emoji] || 0) + 1;
-    });
-
-    return (
-      <div className="reaction-row">
-        {Object.entries(grouped).map(([emoji, count]) => (
-          <span key={emoji} className="reaction-chip">
-            {emoji} {count > 1 ? count : ""}
-          </span>
-        ))}
-      </div>
-    );
-  };
-
-  /* ================= SWIPE ================= */
-
-  const handleTouchStart = (
-  e,
-  message
-) => {
-    touchStartX.current = e.changedTouches[0].clientX;
-    touchStartY.current =
-  e.changedTouches[0].clientY;
-
-    longPressTimer.current = setTimeout(() => {
+const toggleMessageSelection = (messageId) => {
   setSelectedMessages((prev) => {
-    if (prev.includes(message._id)) {
-      return prev;
+    if (prev.includes(messageId)) {
+      return prev.filter((id) => id !== messageId);
     }
 
-    return [...prev, message._id];
+    return [...prev, messageId];
   });
+};
+  /* ================= SWIPE ================= */
 
-  setSelectedMessageId(message._id);
-}, 280);
-  };
+  const handleTouchStart = (e, message) => {
+  // A new touch means any previous suppressed click is no longer relevant.
+  if (suppressNextClick.current) {
+    suppressNextClick.current = false;
+    clearTimeout(longPressClickTimer.current);
+  }
+
+  touchStartX.current = e.changedTouches[0].clientX;
+  touchStartY.current = e.changedTouches[0].clientY;
+
+  clearTimeout(longPressTimer.current);
+
+  // While selection mode is active, a normal tap selects/deselects.
+  // Don't start another long-press timer.
+  if (selectedMessages.length > 0) return;
+
+  longPressTimer.current = setTimeout(() => {
+    setSelectedMessages((prev) => {
+      if (prev.includes(message._id)) {
+        return prev;
+      }
+
+      return [...prev, message._id];
+    });
+
+    setSelectedMessageId(message._id);
+
+    // Prevent the click generated after this long-press
+    // from toggling the same message again.
+    suppressNextClick.current = true;
+
+    clearTimeout(longPressClickTimer.current);
+
+    longPressClickTimer.current = setTimeout(() => {
+      suppressNextClick.current = false;
+    }, 700);
+  }, 280);
+};
 
   const handleTouchMove = (e, message) => {
     clearTimeout(longPressTimer.current);
@@ -750,207 +671,13 @@ if (
     container.scrollHeight;
 };
 
-/* ================= IMAGE VIEWER FUNCTIONS ================= */
-
-const resetViewerZoom = () => {
-  setViewerScale(1);
-  setViewerPosition({ x: 0, y: 0 });
-};
-
-const closeImageViewer = () => {
-  if (viewerHistoryActive.current) {
-    window.history.back();
-    return;
-  }
-
-  setImageViewer(null);
-  resetViewerZoom();
-};
-
+/* ================= IMAGE VIEWER REQUEST ================= */
 
 const openImageViewer = (imageGroup, image) => {
-  if (
-    !image?.mediaUrl ||
-    isUploadingImage(image) ||
-    isRetryableImage(image) ||
-    image.deletedForEveryone
-  ) {
-    return;
-  }
-
-  const availableImages = imageGroup.filter(
-    (item) =>
-      item.mediaUrl &&
-      !isUploadingImage(item) &&
-      !isRetryableImage(item) &&
-      !item.deletedForEveryone
-  );
-
-  const selectedIndex = availableImages.findIndex(
-    (item) => item._id === image._id
-  );
-
-  if (selectedIndex === -1) return;
-
-  if (!viewerHistoryActive.current) {
-    const currentState =
-      window.history.state &&
-      typeof window.history.state === "object"
-        ? window.history.state
-        : {};
-
-    // Mark the current Chat history entry.
-    window.history.replaceState(
-      {
-        ...currentState,
-        __imageViewerReturn: true,
-      },
-      ""
-    );
-
-    // Create a separate history entry for the viewer.
-    window.history.pushState(
-      {
-        ...currentState,
-        __imageViewer: true,
-      },
-      ""
-    );
-
-    viewerHistoryActive.current = true;
-  }
-
-  setImageViewer({
-    images: availableImages,
-    index: selectedIndex,
+  setImageViewerRequest({
+    imageGroup,
+    image,
   });
-
-  resetViewerZoom();
-};
-
-
-const navigateViewer = (direction) => {
-  setImageViewer((prev) => {
-    if (!prev || prev.images.length <= 1) return prev;
-
-    const nextIndex =
-      (prev.index + direction + prev.images.length) %
-      prev.images.length;
-
-    return {
-      ...prev,
-      index: nextIndex,
-    };
-  });
-
-  resetViewerZoom();
-};
-
-const getTouchDistance = (touch1, touch2) => {
-  const dx = touch2.clientX - touch1.clientX;
-  const dy = touch2.clientY - touch1.clientY;
-
-  return Math.sqrt(dx * dx + dy * dy);
-};
-
-const handleViewerTouchStart = (e) => {
-  const gesture = viewerGesture.current;
-
-  if (e.touches.length === 2) {
-    gesture.initialDistance = getTouchDistance(
-      e.touches[0],
-      e.touches[1]
-    );
-
-    gesture.initialScale = viewerScale;
-    gesture.wasPinching = true;
-    return;
-  }
-
-  if (e.touches.length === 1 && viewerScale > 1) {
-    gesture.startX = e.touches[0].clientX;
-    gesture.startY = e.touches[0].clientY;
-
-    gesture.lastX = viewerPosition.x;
-    gesture.lastY = viewerPosition.y;
-  }
-};
-
-const handleViewerTouchMove = (e) => {
-  const gesture = viewerGesture.current;
-
-  if (e.touches.length === 2) {
-    e.preventDefault();
-
-    const currentDistance = getTouchDistance(
-      e.touches[0],
-      e.touches[1]
-    );
-
-    if (!gesture.initialDistance) return;
-
-    const nextScale =
-      gesture.initialScale *
-      (currentDistance / gesture.initialDistance);
-
-    setViewerScale(
-      Math.min(4, Math.max(1, nextScale))
-    );
-
-    return;
-  }
-
-  if (e.touches.length === 1 && viewerScale > 1) {
-    e.preventDefault();
-
-    const deltaX =
-      e.touches[0].clientX - gesture.startX;
-
-    const deltaY =
-      e.touches[0].clientY - gesture.startY;
-
-    setViewerPosition({
-      x: gesture.lastX + deltaX,
-      y: gesture.lastY + deltaY,
-    });
-  }
-};
-
-const handleViewerTouchEnd = () => {
-  const gesture = viewerGesture.current;
-
-  if (gesture.wasPinching) {
-    gesture.wasPinching = false;
-    gesture.initialDistance = 0;
-
-    if (viewerScale < 1.05) {
-      resetViewerZoom();
-    }
-
-    return;
-  }
-
-  const now = Date.now();
-
-  if (now - gesture.lastTap < 280) {
-    if (viewerScale > 1) {
-      resetViewerZoom();
-    } else {
-      setViewerScale(2.5);
-    }
-
-    gesture.lastTap = 0;
-  } else {
-    gesture.lastTap = now;
-  }
-};
-
-const handleViewerDoubleClick = () => {
-  if (viewerScale > 1) {
-    resetViewerZoom();
-  } else {
-    setViewerScale(2.5);
-  }
 };
   return (
     <div
@@ -1052,10 +779,14 @@ const handleViewerDoubleClick = () => {
       : ""
   }`}
   onClick={() => {
+  if (suppressNextClick.current) {
+    suppressNextClick.current = false;
+    clearTimeout(longPressClickTimer.current);
+    return;
+  }
+
   if (selectedMessages.length > 0) {
-    toggleMessageSelection(
-      message._id
-    );
+    toggleMessageSelection(message._id);
   }
 }}
     onTouchStart={(e) =>
@@ -1130,7 +861,8 @@ const handleViewerDoubleClick = () => {
           >
             <MdReply />
           </button>
-          {/* REPLY PREVIEW */}
+
+{/* REPLY PREVIEW */}
 
 {message.replyTo && !message.deletedForEveryone && (
   <div
@@ -1155,25 +887,25 @@ const handleViewerDoubleClick = () => {
           Deleted message
         </div>
       ) : message.replyTo?.mediaType === "image" ? (
-           <div className="reply-preview-media">  
-      {Number(message.replyTo?.mediaGroupCount) > 1 ? (  
-        <>  
-          <MdImage className="reply-preview-image-icon" />  
+        <div className="reply-preview-media">
+          {Number(message.replyTo?.mediaGroupCount || 1) > 1 ? (
+            <>
+              <MdImage className="reply-preview-image-icon" />
 
-          <span className="reply-preview-text">  
-            {message.replyTo.mediaGroupCount} Photos  
-          </span>  
-        </>  
-      ) : (  
-        <>  
-          <MdImage className="reply-preview-image-icon" />  
+              <span className="reply-preview-text">
+                {message.replyTo.mediaGroupCount} Photos
+              </span>
+            </>
+          ) : (
+            <>
+              <MdImage className="reply-preview-image-icon" />
 
-          <span className="reply-preview-text">  
-            {message.replyTo?.text?.trim() || "Photo"}  
-          </span>  
-        </>  
-      )}  
-    </div>  
+              <span className="reply-preview-text">
+                {message.replyTo?.text?.trim() || "Photo"}
+              </span>
+            </>
+          )}
+        </div>
       ) : (
         <div className="reply-preview-text">
           {message.replyTo?.text}
@@ -1181,6 +913,7 @@ const handleViewerDoubleClick = () => {
       )}
     </div>
 
+    {/* Show thumbnail only for a single image */}
     {message.replyTo?.mediaType === "image" &&
       Number(message.replyTo?.mediaGroupCount || 1) === 1 &&
       message.replyTo?.mediaUrl &&
@@ -1193,6 +926,7 @@ const handleViewerDoubleClick = () => {
       )}
   </div>
 )}
+
 {/* MESSAGE CONTENT */}
 {message.deletedForEveryone ? (
   <div className="message-content deleted-message">
@@ -1227,15 +961,20 @@ const handleViewerDoubleClick = () => {
               onClick={(e) => {
   e.stopPropagation();
 
+  if (suppressNextClick.current) {
+    suppressNextClick.current = false;
+    clearTimeout(longPressClickTimer.current);
+    return;
+  }
   if (suppressImageClick.current) {
     suppressImageClick.current = false;
     return;
   }
 
   if (selectedMessages.length > 0) {
-    toggleMessageSelection(image._id);
-    return;
-  }
+  toggleMessageSelection(message._id);
+  return;
+}
 
   openImageViewer(imageGroup, image);
 }}
@@ -1266,7 +1005,8 @@ const handleViewerDoubleClick = () => {
 }}
               onContextMenu={(e) => e.preventDefault()}
             >
-               <img
+              
+                 <img
   src={image.mediaUrl}
   alt="Shared image"
   className="message-image"
@@ -1364,10 +1104,16 @@ const handleViewerDoubleClick = () => {
               )}
 
               {image.reactions?.length > 0 && (
-                <div className="image-tile-reactions">
-                  {renderReactions(image)}
-                </div>
-              )}
+  <div className="image-tile-reactions">
+    <MessageReactions
+      message={image}
+      currentUserId={user._id}
+      currentUserAvatar={user?.avatar || ""}
+      contacts={contacts}
+      onSendReaction={sendReaction}
+    />
+  </div>
+)}
             </div>
           );
         })}
@@ -1390,9 +1136,14 @@ const handleViewerDoubleClick = () => {
   </>
 )}
 
-          {/* REACTIONS */}
-          {renderReactions(message)}
-
+<MessageReactions
+  message={message}
+  currentUserId={user._id}
+  currentUserAvatar={user?.avatar || ""}
+  contacts={contacts}
+  showQuickBar={selectedMessageId === message._id}
+  onSendReaction={sendReaction}
+/>
           {/* TIME */}
 
 {!(message.mediaType === "image" && message.mediaUrl) && (
@@ -1417,30 +1168,7 @@ const handleViewerDoubleClick = () => {
 
   )}
 
-          {/* QUICK REACTION BAR */}
-{selectedMessageId === message._id &&
- !message.deletedForEveryone && (
-  <div className="reaction-bar">
-              {QUICK_REACTIONS.map((emoji) => (
-                <span
-                  key={emoji}
-                  onClick={() => sendReaction(message._id, emoji)}
-                >
-                  {emoji}
-                </span>
-              ))}
 
-              <span
-                className="plus-btn"
-                onClick={(e) => {
-    e.stopPropagation();
-    setPickerTarget(message._id);
-  }}
-              >
-                <MdAddReaction />
-              </span>
-            </div>
-          )}
 
 </div>
 </div>
@@ -1449,135 +1177,12 @@ const handleViewerDoubleClick = () => {
 })}
 {/* ================= FULL-SCREEN IMAGE VIEWER ================= */}
 
-{imageViewer && (() => {
-  const currentImage =
-    imageViewer.images[imageViewer.index];
-
-  return (
-    <div
-      className="image-viewer-overlay"
-      onClick={closeImageViewer}
-    >
-      {/* TOOLBAR */}
-
-      <div
-        className="image-viewer-toolbar"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="image-viewer-toolbar-left">
-          <button
-            type="button"
-            className="image-viewer-action"
-            onClick={closeImageViewer}
-            aria-label="Close image viewer"
-          >
-            <MdClose />
-          </button>
-
-          <span className="image-viewer-count">
-            {imageViewer.index + 1} /{" "}
-            {imageViewer.images.length}
-          </span>
-        </div>
-
-        <div className="image-viewer-toolbar-right">
-          <a
-            className="image-viewer-action"
-            href={currentImage.mediaUrl}
-            download
-            target="_blank"
-            rel="noreferrer"
-            aria-label="Download image"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <MdDownload />
-          </a>
-        </div>
-      </div>
-
-      {/* IMAGE DISPLAY */}
-
-      <div
-        className="image-viewer-stage"
-        onClick={(e) => e.stopPropagation()}
-        onTouchStart={handleViewerTouchStart}
-        onTouchMove={handleViewerTouchMove}
-        onTouchEnd={handleViewerTouchEnd}
-      >
-        <img
-          key={currentImage._id}
-          src={currentImage.mediaUrl}
-          alt="Full-screen shared image"
-          className="image-viewer-image"
-          draggable={false}
-          onDoubleClick={handleViewerDoubleClick}
-          style={{
-            transform: `translate(${viewerPosition.x}px, ${viewerPosition.y}px) scale(${viewerScale})`,
-          }}
-        />
-
-        {imageViewer.images.length > 1 && (
-          <>
-            <button
-              type="button"
-              className="image-viewer-nav image-viewer-prev"
-              onClick={(e) => {
-                e.stopPropagation();
-                navigateViewer(-1);
-              }}
-              aria-label="Previous image"
-            >
-              <MdChevronLeft />
-            </button>
-
-            <button
-              type="button"
-              className="image-viewer-nav image-viewer-next"
-              onClick={(e) => {
-                e.stopPropagation();
-                navigateViewer(1);
-              }}
-              aria-label="Next image"
-            >
-              <MdChevronRight />
-            </button>
-          </>
-        )}
-      </div>
-    </div>
-  );
-})()}
-{pickerTarget && (
-  <>
-    <div
-      className="emoji-picker-backdrop"
-      onClick={() => {
-        setPickerTarget(null);
-        setSelectedMessageId(null);
-      }}
-    />
-
-    <div
-      className="emoji-picker-wrapper"
-      onClick={(e) =>
-        e.stopPropagation()
-      }
-    >
-      <EmojiPicker theme="dark"
-        autoFocusSearch={false}
-        height={320}
-        width="100%"
-        lazyLoadEmojis
-        onEmojiClick={(data) =>
-          sendReaction(
-            pickerTarget,
-            data.emoji
-          )
-        }
-      />
-    </div>
-  </>
-)}
+<ImageViewer
+  openRequest={imageViewerRequest}
+  onOpenRequestHandled={() =>
+    setImageViewerRequest(null)
+  }
+/>
   {showScrollButton && (
   <button
     className="scroll-bottom-btn"

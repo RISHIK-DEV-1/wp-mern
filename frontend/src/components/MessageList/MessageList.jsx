@@ -21,6 +21,7 @@ import API from "../../utils/axios";
 import socket from "../../utils/socket";
 import { MdKeyboardDoubleArrowDown } from "react-icons/md";
 import { AuthContext } from "../../context/AuthContext";
+import ImageMessages from "./features/ImageMessages";
 import ImageViewer from "./features/ImageViewer";
 import "./MessageList.css";
 
@@ -937,195 +938,74 @@ const openImageViewer = (imageGroup, image) => {
   </div>
 ) : (
   <>
-    {/* GROUPED IMAGE MESSAGES */}
-    {message.mediaType === "image" && message.mediaUrl && (
-      <div
-        className={`message-image-grid ${
-          imageGroup.length === 1
-            ? "single-image"
-            : imageGroup.length === 2
-            ? "two-images"
-            : imageGroup.length === 3
-            ? "three-images"
-            : "multiple-images"
-        }`}
-      >
-        {imageGroup.slice(0, 4).map((image, imageIndex) => {
-          const hasMoreImages =
-            imageGroup.length > 4 && imageIndex === 3;
 
-          return (
-            <div
-              key={image._id}
-              className="message-image-tile"
-              onClick={(e) => {
-  e.stopPropagation();
-
+{/* GROUPED IMAGE MESSAGES AND CAPTION */}
+<ImageMessages
+  message={message}
+  imageGroup={imageGroup}
+  user={user}
+  contacts={contacts}
+  animatedStarIds={animatedStarIds}
+  getStatusIcon={getStatusIcon}
+  sendReaction={sendReaction}
+  setReplyMessage={setReplyMessage}
+  retryUpload={retryUpload}
+  cancelUpload={cancelUpload}
+  onImageClick={(e, group, image) => {
   if (suppressNextClick.current) {
+    e.stopPropagation();
+
     suppressNextClick.current = false;
     clearTimeout(longPressClickTimer.current);
     return;
   }
+
   if (suppressImageClick.current) {
+    e.stopPropagation();
+
     suppressImageClick.current = false;
     return;
   }
 
+  // Let the parent message-row handle group selection.
   if (selectedMessages.length > 0) {
-  toggleMessageSelection(message._id);
-  return;
-}
-
-  openImageViewer(imageGroup, image);
-}}
-              onTouchStart={(e) => {
-                e.stopPropagation();
-                handleTouchStart(e, image);
-              }}
-              onTouchMove={(e) => {
-                e.stopPropagation();
-                handleTouchMove(e, image);
-              }}
-              onTouchEnd={(e) => {
-  e.stopPropagation();
-
-  const deltaX =
-    e.changedTouches[0].clientX -
-    touchStartX.current;
-
-  if (deltaX > 30) {
-    suppressImageClick.current = true;
-
-    setTimeout(() => {
-      suppressImageClick.current = false;
-    }, 400);
+    return;
   }
 
-  handleTouchEnd(e, image);
+  // Normal mode: open the image viewer.
+  e.stopPropagation();
+  openImageViewer(group, image);
 }}
-              onContextMenu={(e) => e.preventDefault()}
-            >
-              
-                 <img
-  src={image.mediaUrl}
-  alt="Shared image"
-  className="message-image"
-  loading="lazy"
-  onLoad={(e) => {
-    const grid = e.currentTarget.closest(
-      ".message-image-grid"
-    );
 
-    const bubble = grid?.closest(
-      ".image-message-bubble"
-    );
+  onImageTouchStart={(e, image) => {
+  e.stopPropagation();
 
-    if (grid && bubble) {
-      bubble.style.width =
-        `${grid.getBoundingClientRect().width}px`;
+  // Always select the representative message
+  // for the entire image group.
+  handleTouchStart(e, message);
+}}
+  onImageTouchMove={(e, image) => {
+    e.stopPropagation();
+    handleTouchMove(e, image);
+  }}
+  onImageTouchEnd={(e, image) => {
+    e.stopPropagation();
+
+    const deltaX =
+      e.changedTouches[0].clientX - touchStartX.current;
+
+    if (deltaX > 30) {
+      suppressImageClick.current = true;
+
+      setTimeout(() => {
+        suppressImageClick.current = false;
+      }, 400);
     }
+
+    handleTouchEnd(e, image);
   }}
 />
 
-              {hasMoreImages && (
-                <div className="image-more-overlay">
-                  +{imageGroup.length - 4}
-                </div>
-              )}
-
-              {isUploadingImage(image) && (
-                <div className="image-upload-overlay">
-                  <button
-                    type="button"
-                    className="image-upload-cancel"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      cancelUpload?.(image._id);
-                    }}
-                    aria-label="Cancel image upload"
-                  >
-                    <span className="image-upload-spinner" />
-                    <span className="image-upload-x">
-                      <MdClose />
-                    </span>
-                  </button>
-                </div>
-              )}
-
-              {isRetryableImage(image) && (
-                <div className="image-upload-overlay">
-                  <button
-                    type="button"
-                    className="image-upload-retry"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      retryUpload?.(image._id);
-                    }}
-                    aria-label="Retry image upload"
-                  >
-                    Retry
-                  </button>
-                </div>
-              )}
-
-              {imageIndex === Math.min(imageGroup.length, 4) - 1 && (
-                <span className="image-message-time">
-                  {image.starredBy?.includes(user._id) && (
-                    <span className="star-wrapper">
-                      <MdStar className="starred-icon" />
-
-                      {animatedStarIds?.includes(image._id) && (
-                        <MdStar className="star-fly" />
-                      )}
-                    </span>
-                  )}
-
-                  {new Date(image.createdAt).toLocaleTimeString([], {
-                    hour: "2-digit",
-                    minute: "2-digit",
-                  })}
-
-                  {!image.uploadState && getStatusIcon(image)}
-                </span>
-              )}
-
-              {imageIndex > 0 && (
-                <button
-                  type="button"
-                  className="image-tile-reply"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setReplyMessage(image);
-                  }}
-                  aria-label="Reply to image"
-                >
-                  <MdReply />
-                </button>
-              )}
-
-              {image.reactions?.length > 0 && (
-  <div className="image-tile-reactions">
-    <MessageReactions
-      message={image}
-      currentUserId={user._id}
-      currentUserAvatar={user?.avatar || ""}
-      contacts={contacts}
-      onSendReaction={sendReaction}
-    />
-  </div>
-)}
-            </div>
-          );
-        })}
-      </div>
-    )}
-
-    {/* IMAGE CAPTION */}
-    {message.mediaType === "image" && message.text?.trim() && (
-      <div className="image-message-caption">
-        {message.text}
-      </div>
-    )}
 
     {/* NORMAL TEXT MESSAGE */}
     {message.mediaType !== "image" && message.text && (

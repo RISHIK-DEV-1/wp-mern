@@ -1,3 +1,4 @@
+
 import React, {
   useContext,
   useEffect,
@@ -21,27 +22,41 @@ import { useNavigate } from "react-router-dom";
 import API from "../utils/axios";
 import { AuthContext } from "../context/AuthContext";
 
+import ImageMessages from "../components/MessageList/features/ImageMessages";
+import ImageViewer from "../components/MessageList/features/ImageViewer";
+
+import "../components/MessageList/MessageList.css";
 import "./Starred.css";
 
 export default function Starred() {
   const navigate = useNavigate();
-
   const { user } = useContext(AuthContext);
 
   const [messages, setMessages] = useState([]);
   const [contacts, setContacts] = useState([]);
   const [loading, setLoading] = useState(true);
+
   const [pressedMessageId, setPressedMessageId] =
-  useState(null);
+    useState(null);
+
   const [selectedMessages, setSelectedMessages] =
     useState([]);
 
-  const longPressTimer = useRef(null);
+  const [imageViewerRequest, setImageViewerRequest] =
+    useState(null);
 
+  const longPressTimer = useRef(null);
+  const longPressTriggered = useRef(false);
   useEffect(() => {
-  fetchStarredMessages();
-  fetchContacts();
-}, []);
+    if (!user?._id) return;
+
+    fetchStarredMessages();
+    fetchContacts();
+
+    return () => {
+      clearTimeout(longPressTimer.current);
+    };
+  }, [user?._id]);
 
   const fetchStarredMessages = async () => {
     try {
@@ -49,7 +64,7 @@ export default function Starred() {
         `/messages/starred/${user._id}`
       );
 
-      setMessages(data);
+      setMessages(Array.isArray(data) ? data : []);
     } catch (err) {
       console.log(err);
     } finally {
@@ -57,83 +72,170 @@ export default function Starred() {
     }
   };
 
- const fetchContacts = async () => {
-  if (!user?._id) return;
+  const fetchContacts = async () => {
+    try {
+      const { data } = await API.get(
+        `/contacts/${user._id}`
+      );
 
-  try {
-    const { data } = await API.get(
-      `/contacts/${user._id}`
+      setContacts(Array.isArray(data) ? data : []);
+    } catch (error) {
+      console.error("Fetch Contacts Error:", error);
+      setContacts([]);
+    }
+  };
+
+  const getDisplayName = (chatUser) => {
+    if (!chatUser) return "";
+
+    if (
+      String(chatUser._id) === String(user._id)
+    ) {
+      return "You";
+    }
+
+    const contact = contacts.find(
+      (item) =>
+        String(item._id) === String(chatUser._id)
     );
 
-    setContacts(
-      Array.isArray(data) ? data : []
+    if (contact) {
+      return (
+        contact.contactName?.trim() ||
+        chatUser.email ||
+        ""
+      );
+    }
+
+    return chatUser.email || "";
+  };
+
+  const isContact = (userId) => {
+    return contacts.some(
+      (contact) =>
+        String(contact._id) === String(userId)
     );
-  } catch (error) {
-    console.error(
-      "Fetch Contacts Error:",
-      error
+  };
+
+  const isStarredByMe = (message) => {
+    return message.starredBy?.some(
+      (id) => String(id) === String(user._id)
+    );
+  };
+
+  /*
+   * Build the display list:
+   * - Text messages remain individual items.
+   * - Images from the same group become one item.
+   * - Only groups containing at least one starred image appear.
+   */
+  const displayMessages = useMemo(() => {
+    const starredMessages = messages.filter(
+      isStarredByMe
     );
 
-    setContacts([]);
-  }
-};
+    const displayedGroups = new Set();
 
-const getDisplayName = (chatUser) => {
-  if (!chatUser) return "";
+    return starredMessages
+      .map((message) => {
+        if (
+          message.mediaType !== "image" ||
+          !message.mediaGroupId
+        ) {
+          return {
+            key: message._id,
+            message,
+            imageGroup: [message],
+            selectionIds: [message._id],
+          };
+        }
 
-  // Current user should always be shown as "You"
-  if (
-    String(chatUser._id) ===
-    String(user._id)
-  ) {
-    return "You";
-  }
+        const groupId = message.mediaGroupId;
 
-  const contact = contacts.find(
-    (item) =>
-      String(item._id) ===
-      String(chatUser._id)
-  );
+        if (displayedGroups.has(groupId)) {
+          return null;
+        }
 
-  // Saved contact → custom contact name
-  if (contact) {
-    return (
-      contact.contactName?.trim() ||
-      chatUser.email ||
-      ""
-    );
-  }
+        displayedGroups.add(groupId);
 
-  // Non-saved contact → email
-  return chatUser.email || "";
-};
+        const imageGroup = messages
+          .filter(
+            (item) =>
+              item.mediaType === "image" &&
+              item.mediaGroupId === groupId
+          )
+          .sort(
+            (a, b) =>
+              (a.mediaGroupIndex || 0) -
+              (b.mediaGroupIndex || 0)
+          );
 
-const isContact = (userId) => {
-  return contacts.some(
-    (contact) =>
-      String(contact._id) ===
-      String(userId)
-  );
-};
+        const starredGroup = starredMessages.filter(
+          (item) =>
+            item.mediaType === "image" &&
+            item.mediaGroupId === groupId
+        );
+
+        return {
+          key: `image-group-${groupId}`,
+          message,
+          imageGroup,
+          selectionIds: starredGroup.map(
+            (item) => item._id
+          ),
+        };
+      })
+      .filter(Boolean);
+  }, [messages, user?._id]);
+
   const toggleSelection = (id) => {
     setSelectedMessages((prev) => {
       if (prev.includes(id)) {
-        return prev.filter((x) => x !== id);
+        return prev.filter((item) => item !== id);
       }
 
       return [...prev, id];
     });
   };
 
-  const handleLongPress = (message) => {
-    longPressTimer.current = setTimeout(() => {
-      setSelectedMessages((prev) => {
-        if (prev.includes(message._id)) return prev;
+  // Toggle all starred images represented by one group row.
+  const toggleGroupSelection = (ids) => {
+    setSelectedMessages((prev) => {
+      const allSelected = ids.every((id) =>
+        prev.includes(id)
+      );
 
-        return [...prev, message._id];
-      });
-    }, 280);
+      if (allSelected) {
+        return prev.filter((id) => !ids.includes(id));
+      }
+
+      return [
+        ...prev,
+        ...ids.filter((id) => !prev.includes(id)),
+      ];
+    });
   };
+
+const handleLongPress = (item) => {
+  clearTimeout(longPressTimer.current);
+
+  longPressTriggered.current = false;
+
+  // Match MessageList: don't start another long press
+  // while selection mode is already active.
+  if (selectedMessages.length > 0) return;
+
+  longPressTimer.current = setTimeout(() => {
+    longPressTriggered.current = true;
+
+    setSelectedMessages((prev) => [
+      ...prev,
+      ...item.selectionIds.filter(
+        (id) => !prev.includes(id)
+      ),
+    ]);
+  }, 280);
+};
 
   const cancelLongPress = () => {
     clearTimeout(longPressTimer.current);
@@ -162,16 +264,15 @@ const isContact = (userId) => {
 
   const getStatusIcon = (message) => {
     if (
-      String(message.sender._id) !==
+      String(message.sender?._id) !==
       String(user._id)
-    )
+    ) {
       return null;
+    }
 
     switch (message.status) {
       case "sent":
-        return (
-          <MdDone className="msg-status-icon" />
-        );
+        return <MdDone className="msg-status-icon" />;
 
       case "delivered":
         return (
@@ -184,9 +285,7 @@ const isContact = (userId) => {
         );
 
       default:
-        return (
-          <MdDone className="msg-status-icon" />
-        );
+        return <MdDone className="msg-status-icon" />;
     }
   };
 
@@ -202,8 +301,8 @@ const isContact = (userId) => {
 
       setMessages((prev) =>
         prev.filter(
-          (m) =>
-            !selectedMessages.includes(m._id)
+          (message) =>
+            !selectedMessages.includes(message._id)
         )
       );
 
@@ -211,6 +310,63 @@ const isContact = (userId) => {
     } catch (err) {
       console.log(err);
     }
+  };
+
+  const openConversation = (message) => {
+    const isMine =
+      String(message.sender._id) === String(user._id);
+
+    const otherUser = isMine
+      ? message.receiver
+      : message.sender;
+
+    const selectedChatUser = {
+      ...otherUser,
+      contactName: getDisplayName(otherUser),
+    };
+
+    if (isContact(otherUser._id)) {
+      selectedChatUser.isContact = true;
+    }
+
+    localStorage.setItem(
+      "selectedChat",
+      JSON.stringify(selectedChatUser)
+    );
+
+    setPressedMessageId(message._id);
+
+    setTimeout(() => {
+      navigate("/chat", {
+        replace: true,
+        state: {
+          jumpToMessageId: message._id,
+        },
+      });
+    }, 170);
+  };
+
+  const openStarredImage = (event, imageGroup, image) => {
+  if (longPressTriggered.current) {
+    longPressTriggered.current = false;
+    event.stopPropagation();
+    return;
+  }
+
+  event.stopPropagation();
+
+  if (selectedMessages.length > 0) {
+      if (isStarredByMe(image)) {
+        toggleSelection(image._id);
+      }
+
+      return;
+    }
+
+    setImageViewerRequest({
+      imageGroup,
+      image,
+    });
   };
 
   if (loading) {
@@ -223,12 +379,10 @@ const isContact = (userId) => {
     );
   }
 
-  if (!messages.length) {
+  if (!displayMessages.length) {
     return (
       <div className="starred-screen">
-
         <div className="starred-header">
-
           <button
             className="starred-back"
             onClick={() => navigate(-1)}
@@ -237,24 +391,19 @@ const isContact = (userId) => {
           </button>
 
           <h3>Starred messages</h3>
-
         </div>
 
         <div className="starred-empty">
           No starred messages
         </div>
-
       </div>
     );
   }
 
   return (
     <div className="starred-screen">
-
       {selectedMessages.length === 0 ? (
-
         <div className="starred-header">
-
           <button
             className="starred-back"
             onClick={() => navigate(-1)}
@@ -263,65 +412,52 @@ const isContact = (userId) => {
           </button>
 
           <h3>Starred messages</h3>
-
         </div>
-
       ) : (
-
         <div className="starred-header selection">
-
           <button
             className="starred-back"
-            onClick={() =>
-              setSelectedMessages([])
-            }
+            onClick={() => setSelectedMessages([])}
           >
             <MdArrowBack />
           </button>
 
-          <span>
-            {selectedMessages.length}
-          </span>
+          <span>{selectedMessages.length}</span>
 
           <div className="selection-actions">
-
-            <button
-              onClick={unstarSelected}
-            >
+            <button onClick={unstarSelected}>
               <MdStar />
             </button>
 
             <button>
               <MdDelete />
             </button>
-
           </div>
-
         </div>
-
       )}
 
       <div className="starred-list">
-          {messages.map((message) => {
+        {displayMessages.map((item) => {
+          const { message, imageGroup, selectionIds } =
+            item;
+
           const isMine =
             String(message.sender._id) ===
             String(user._id);
 
-          const selected =
-            selectedMessages.includes(
-              message._id
-            );
+          const selected = selectionIds.some((id) =>
+            selectedMessages.includes(id)
+          );
+
+          const isImage =
+            message.mediaType === "image";
 
           return (
             <div
-              key={message._id}
+              key={item.key}
               className="starred-item"
             >
-              {/* Conversation Header */}
-
-              <div
-                className="starred-conversation"
-              >
+              <div className="starred-conversation">
                 <div className="starred-avatar">
                   {message.sender.avatar ? (
                     <img
@@ -330,128 +466,87 @@ const isContact = (userId) => {
                     />
                   ) : (
                     getDisplayName(message.sender)
-  ?.charAt(0)
-  .toUpperCase()
+                      ?.charAt(0)
+                      .toUpperCase()
                   )}
                 </div>
 
                 <div className="starred-info">
                   <div className="starred-users">
                     <span>
-  {getDisplayName(message.sender)}
-</span>
+                      {getDisplayName(message.sender)}
+                    </span>
 
-<span className="arrow">
-  <MdChevronRight />
-</span>
+                    <span className="arrow">
+                      <MdChevronRight />
+                    </span>
 
-<span>
-  {getDisplayName(message.receiver)}
-</span>
+                    <span>
+                      {getDisplayName(message.receiver)}
+                    </span>
                   </div>
                 </div>
 
                 <small>
-                  {formatHeaderDate(
-                    message.createdAt
-                  )}
+                  {formatHeaderDate(message.createdAt)}
                 </small>
               </div>
 
-              {/* Message */}
-
               <div
                 className={`message-row received-row
-${
-  selected
-    ? "message-row-active"
-    : ""
-}
-${
-  pressedMessageId === message._id
-    ? "pressed-highlight"
-    : ""
-}`}
+                  ${selected ? "message-row-active" : ""}
+                  ${
+                    pressedMessageId === message._id
+                      ? "pressed-highlight"
+                      : ""
+                  }`}
                 onClick={() => {
-  if (selectedMessages.length > 0) {
-    toggleSelection(message._id);
+  if (longPressTriggered.current) {
+    longPressTriggered.current = false;
     return;
   }
 
-  setPressedMessageId(message._id);
+  if (selectedMessages.length > 0) {
+    toggleGroupSelection(selectionIds);
+    return;
+  }
 
-  const otherUser =
-    isMine ? message.receiver : message.sender;
-  const selectedChatUser = {
-  ...otherUser,
-/*  isContact: isContact(otherUser._id),*/
-  contactName: getDisplayName(otherUser),
-};
-if (isContact(otherUser._id)) {
-  selectedChatUser.isContact = true;
-}
-
-  localStorage.setItem(
-    "selectedChat",
-    JSON.stringify(selectedChatUser)
-  );
-
-  setTimeout(() => {
-    navigate("/chat", {
-     replace: true,
-      state: {
-        jumpToMessageId: message._id,
-      },
-    });
-  }, 170);
+  openConversation(message);
 }}
-                onTouchStart={() =>
-                  handleLongPress(message)
-                }
-                onTouchEnd={
-                  cancelLongPress
-                }
-                onTouchCancel={
-                  cancelLongPress
+                onTouchStart={() => handleLongPress(item)}
+                onTouchMove={cancelLongPress}
+                onTouchEnd={cancelLongPress}
+                onTouchCancel={cancelLongPress}
+                onContextMenu={(event) =>
+                  event.preventDefault()
                 }
               >
                 <div
                   className={`message ${
-                    isMine
-                      ? "sent"
-                      : "received"
-                  }`}
+                    isMine ? "sent" : "received"
+                  } ${isImage ? "image-message-bubble" : ""}`}
                 >
-                  {/* Reply Preview */}
-
                   {message.replyTo &&
                     !message.deletedForEveryone && (
                       <div className="reply-preview">
-
                         <div className="reply-author">
                           {String(
-                            message.replyTo
-                              ?.sender
-                          ) ===
-                          String(
-                            user._id
-                          )
+                            message.replyTo?.sender?._id ||
+                              message.replyTo?.sender
+                          ) === String(user._id)
                             ? "You"
-                              : getDisplayName(message.sender)}
+                            : getDisplayName(message.sender)}
                         </div>
 
                         <div className="reply-preview-text">
-                          {
-                            message
-                              .replyTo
-                              ?.text
-                          }
+                          {message.replyTo?.text ||
+                            (message.replyTo?.mediaType ===
+                            "image"
+                              ? "Photo"
+                              : "")}
                         </div>
-
                       </div>
                     )}
-
-                  {/* Forwarded */}
 
                   {message.forwarded && (
                     <div className="forwarded-label">
@@ -459,54 +554,61 @@ if (isContact(otherUser._id)) {
                     </div>
                   )}
 
-                  {/* Message */}
+                  {message.deletedForEveryone ? (
+                    <div className="message-content deleted-message">
+                      <MdBlock className="deleted-icon" />
 
-                  <div
-                    className={`message-content ${
-                      message.deletedForEveryone
-                        ? "deleted-message"
-                        : ""
-                    }`}
-                  >
-                    {message.deletedForEveryone ? (
-                      <>
-                        <MdBlock className="deleted-icon" />
+                      {isMine
+                        ? "You deleted this message"
+                        : "This message was deleted"}
+                    </div>
+                  ) : isImage ? (
+                    <ImageMessages
+                      message={message}
+                      imageGroup={imageGroup}
+                      user={user}
+                      contacts={contacts}
+                      animatedStarIds={[]}
+                      selectedMessages={selectedMessages}
+                      getStatusIcon={getStatusIcon}
+                      sendReaction={() => {}}
+                      setReplyMessage={() => {}}
+                      retryUpload={() => {}}
+                      cancelUpload={() => {}}
+                      onImageClick={openStarredImage}
+                      onImageTouchStart={() => {}}
+                      onImageTouchMove={() => {}}
+                      onImageTouchEnd={() => {}}
+                    />
+                  ) : (
+                    <div className="message-content">
+                      {message.text}
+                    </div>
+                  )}
 
-                        {isMine
-                          ? "You deleted this message"
-                          : "This message was deleted"}
-                      </>
-                    ) : (
-                      message.text
-                    )}
-                  </div>
+                  {!isImage && (
+                    <span className="message-time">
+                      <MdStar className="starred-icon" />
 
-                  {/* Time */}
+                      {formatTime(message.createdAt)}
 
-                  <span className="message-time">
-
-                    <MdStar className="starred-icon" />
-
-                    {formatTime(
-                      message.createdAt
-                    )}
-
-                    {getStatusIcon(
-                      message
-                    )}
-
-                  </span>
-
+                      {getStatusIcon(message)}
+                    </span>
+                  )}
                 </div>
-
               </div>
-
             </div>
           );
         })}
-
       </div>
 
+      <ImageViewer
+        openRequest={imageViewerRequest}
+        onOpenRequestHandled={() =>
+          setImageViewerRequest(null)
+        }
+      />
     </div>
   );
 }
+

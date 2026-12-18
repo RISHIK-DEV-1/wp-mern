@@ -804,22 +804,72 @@ export const toggleStar = async (req, res) => {
 
 /* ================= GET STARRED MESSAGES ================= */
 
+
 export const getStarredMessages = async (req, res) => {
   try {
     const { userId } = req.params;
 
-    const messages = await Message.find({
+    // Fetch messages that are actually starred by this user.
+    const starredMessages = await Message.find({
       starredBy: userId,
-    })
-      .populate("sender", "name email avatar lastSeen")
-      .populate("receiver", "name email avatar lastSeen")
-      .populate(
-  "replyTo",
-  "text sender mediaType mediaUrl mediaGroupId mediaGroupIndex mediaGroupCount deletedForEveryone"
-)
-      .sort({
-        createdAt: -1,
-      });
+    });
+
+    // Find the image groups represented in the starred messages.
+    const groupIds = [
+      ...new Set(
+        starredMessages
+          .filter(
+            (message) =>
+              message.mediaType === "image" &&
+              message.mediaGroupId
+          )
+          .map((message) => message.mediaGroupId)
+      ),
+    ];
+
+    // Fetch the remaining images from those groups.
+    // These sibling images are for display only; they are not
+    // automatically considered starred.
+    const siblingImages = groupIds.length
+      ? await Message.find({
+          mediaType: "image",
+          mediaGroupId: { $in: groupIds },
+          deletedFor: { $ne: userId },
+        })
+      : [];
+
+    // Combine both sets without duplicates.
+    const messageMap = new Map();
+
+    [...starredMessages, ...siblingImages].forEach(
+      (message) => {
+        messageMap.set(String(message._id), message);
+      }
+    );
+
+    const messages = [...messageMap.values()];
+
+    // Populate the same fields used by the existing starred page.
+    await Message.populate(messages, [
+      {
+        path: "sender",
+        select: "name email avatar lastSeen",
+      },
+      {
+        path: "receiver",
+        select: "name email avatar lastSeen",
+      },
+      {
+        path: "replyTo",
+        select:
+          "text sender mediaType mediaUrl mediaGroupId mediaGroupIndex mediaGroupCount deletedForEveryone",
+      },
+    ]);
+
+    messages.sort(
+      (a, b) =>
+        new Date(b.createdAt) - new Date(a.createdAt)
+    );
 
     res.json(messages);
   } catch (error) {
@@ -828,6 +878,7 @@ export const getStarredMessages = async (req, res) => {
     });
   }
 };
+
 
 /* ================= DELETE FOR ME ================= */
 

@@ -35,6 +35,7 @@ export default function MessageInput({
   onRegisterUploadHandlers,
   replyMessage,
   setReplyMessage,
+  onOpenPollComposer,
 }) {
   const { user } = useContext(AuthContext);
 
@@ -440,6 +441,7 @@ const retrySingleImage = useCallback(
         groupCount,
         imageCaption: index === 0 ? imageCaption : "",
         replyTo,
+        replyToMessage: replyMessage || null,
         sender: user._id,
         receiver: selectedUser._id,
       };
@@ -458,7 +460,7 @@ const retrySingleImage = useCallback(
         mediaGroupId: groupId,
         mediaGroupIndex: index,
         mediaGroupCount: groupCount,
-        replyTo,
+        replyTo: task.replyToMessage,
         status: "sent",
         uploadState: "uploading",
         createdAt: new Date().toISOString(),
@@ -550,7 +552,8 @@ const replyUserName =
 
 const isReplyImage =
   replyMessage?.mediaType === "image";
-
+const isReplyPoll =
+  replyMessage?.mediaType === "poll";	
 const replyImageCount = Math.max(
   1,
   Number(replyMessage?.mediaGroupCount) || 1
@@ -674,31 +677,36 @@ const isMultipleReplyImages = replyImageCount > 1;
           {replyUserName}
         </div>
 
-        <div
-          className={`reply-text ${
-            isReplyImage ? "reply-image-text" : ""
-          }`}
-        >
-          {isReplyImage ? (
-            isMultipleReplyImages ? (
-              <>
-                <MdImage className="reply-bar-image-icon" />
-                <span>
-                  {replyImageCount} Photos
-                </span>
-              </>
-            ) : (
-              <>
-                <MdImage className="reply-bar-image-icon" />
-                <span>
-                  {replyMessage.text?.trim() || "Photo"}
-                </span>
-              </>
-            )
-          ) : (
-            replyMessage.text
-          )}
-        </div>
+<div
+  className={`reply-text ${
+    isReplyImage ? "reply-image-text" : ""
+  }`}
+>
+  {isReplyImage ? (
+    isMultipleReplyImages ? (
+      <>
+        <MdImage className="reply-bar-image-icon" />
+        <span>{replyImageCount} Photos</span>
+      </>
+    ) : (
+      <>
+        <MdImage className="reply-bar-image-icon" />
+        <span>
+          {replyMessage.text?.trim() || "Photo"}
+        </span>
+      </>
+    )
+  ) : isReplyPoll ? (
+    <>
+      <MdPoll className="reply-bar-image-icon" />
+      <span>
+        {replyMessage.poll?.question || "Poll"}
+      </span>
+    </>
+  ) : (
+    replyMessage.text
+  )}
+</div>
       </div>
     </div>
 
@@ -764,12 +772,17 @@ const isMultipleReplyImages = replyImageCount > 1;
                       key={option.label}
                       className="attachment-option"
                       onClick={() => {
-                        setShowAttachments(false);
+  setShowAttachments(false);
 
-                        if (option.label === "Gallery") {
-                          imageInputRef.current?.click();
-                        }
-                      }}
+  if (option.label === "Gallery") {
+    imageInputRef.current?.click();
+    return;
+  }
+
+  if (option.label === "Poll") {
+    onOpenPollComposer?.();
+  }
+}}
                     >
                       <span
                         className={`attachment-icon ${option.className}`}

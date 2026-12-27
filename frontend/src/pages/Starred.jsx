@@ -24,7 +24,8 @@ import { AuthContext } from "../context/AuthContext";
 
 import ImageMessages from "../components/MessageList/features/ImageMessages";
 import ImageViewer from "../components/MessageList/features/ImageViewer";
-
+import PollMessage from "../components/MessageList/features/PollMessage";
+import PollDetails from "../components/MessageList/features/PollDetails";
 import "../components/MessageList/MessageList.css";
 import "./Starred.css";
 
@@ -44,7 +45,7 @@ export default function Starred() {
 
   const [imageViewerRequest, setImageViewerRequest] =
     useState(null);
-
+  const [selectedPollMessage, setSelectedPollMessage] = useState(null);
   const longPressTimer = useRef(null);
   const longPressTriggered = useRef(false);
   useEffect(() => {
@@ -451,7 +452,7 @@ const handleLongPress = (item) => {
 
           const isImage =
             message.mediaType === "image";
-
+          const isPoll = message.mediaType === "poll";
           return (
             <div
               key={item.key}
@@ -539,11 +540,12 @@ const handleLongPress = (item) => {
                         </div>
 
                         <div className="reply-preview-text">
-                          {message.replyTo?.text ||
-                            (message.replyTo?.mediaType ===
-                            "image"
-                              ? "Photo"
-                              : "")}
+                         {message.replyTo?.text ||
+  (message.replyTo?.mediaType === "image"
+    ? "Photo"
+    : message.replyTo?.mediaType === "poll"
+      ? "Poll"
+      : "")}
                         </div>
                       </div>
                     )}
@@ -580,21 +582,57 @@ const handleLongPress = (item) => {
                       onImageTouchMove={() => {}}
                       onImageTouchEnd={() => {}}
                     />
-                  ) : (
-                    <div className="message-content">
-                      {message.text}
-                    </div>
-                  )}
+                  ) : isPoll ? (
+  <PollMessage
+    message={message}
+    currentUserId={user?._id}
+    currentUser={user}
+    selectionMode={selectedMessages.length > 0}
+    readOnly
+  />
+) : (
+  <div className="message-content">
+    {message.text}
+  </div>
+)}
 
                   {!isImage && (
-                    <span className="message-time">
-                      <MdStar className="starred-icon" />
+  <span className="message-time">
+    <MdStar className="starred-icon" />
 
-                      {formatTime(message.createdAt)}
+    {formatTime(message.createdAt)}
 
-                      {getStatusIcon(message)}
-                    </span>
-                  )}
+    {getStatusIcon(message)}
+  </span>
+)}
+
+{/* VIEW VOTES */}
+{isPoll && (() => {
+  const hasVotes = (message.poll?.votes || []).length > 0;
+  const isDisabled =
+    !hasVotes || selectedMessages.length > 0;
+
+  return (
+    <div className="poll-view-votes-container">
+      <button
+        type="button"
+        className={`poll-view-votes-button ${
+          hasVotes ? "active" : "disabled"
+        }`}
+        disabled={isDisabled}
+        onClick={(event) => {
+          event.stopPropagation();
+
+          if (!isDisabled) {
+            setSelectedPollMessage(message);
+          }
+        }}
+      >
+        View votes
+      </button>
+    </div>
+  );
+})()}
                 </div>
               </div>
             </div>
@@ -608,6 +646,14 @@ const handleLongPress = (item) => {
           setImageViewerRequest(null)
         }
       />
+      {selectedPollMessage && (
+  <PollDetails
+    message={selectedPollMessage}
+    contacts={contacts}
+    currentUser={user}
+    onClose={() => setSelectedPollMessage(null)}
+  />
+)}
     </div>
   );
 }

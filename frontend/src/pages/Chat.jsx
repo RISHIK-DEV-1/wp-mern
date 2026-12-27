@@ -138,9 +138,13 @@ useEffect(() => {
 
     // The Back action belongs to the image viewer.
     // Do not close the selected chat.
-    if (event.state?.__imageViewerReturn) {
-      return;
-    }
+    if (
+  event.state?.__imageViewerReturn ||
+  event.state?.__pollComposerReturn ||
+  event.state?.__pollDetailsReturn
+) {
+  return;
+}
 
     if (isMobile && selectedUser) {
       setSelectedUser(null);

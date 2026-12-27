@@ -8,7 +8,7 @@ import {
 } from "react-router-dom";
 
 import { FiMoreVertical } from "react-icons/fi";
-import { MdBlock, MdImage } from "react-icons/md";
+import { MdBlock, MdImage,MdPoll,MdDone, MdDoneAll,MdAccessTime } from "react-icons/md";
 import {
   FiSearch,
   FiPlus,
@@ -193,7 +193,9 @@ const moveChatToTop = (
   messageText,
   messageTime,
   senderId,
-  messageType
+  messageType,
+  messageId,
+  status
 ) => {
   setChats((prev) => {
     const updated = [...prev];
@@ -215,6 +217,8 @@ const moveChatToTop = (
       lastMessageType: messageType || "text",
       lastMessageTime: messageTime,
       lastSender: senderId,
+      lastMessageId: messageId,
+      status: status || "sent",
     };
 
     updated.splice(index, 1);
@@ -248,18 +252,41 @@ const moveChatToTop = (
         ? "You deleted this message"
         : "This message was deleted";
   } else if (message.mediaType === "image") {
-    lastMessage = message.text?.trim() || "Photo";
-  }
+  lastMessage = message.text?.trim() || "Photo";
+} else if (message.mediaType === "poll") {
+  lastMessage = message.poll?.question || "Poll";
+}
 
   moveChatToTop(
     otherUserId,
     lastMessage,
     message.createdAt,
     message.sender,
-    message.mediaType || "text"
+    message.mediaType || "text",
+    message._id,
+    message.status
   );
 };
+// Update ticks when a sent message is delivered or read
+const handleMessageStatusUpdated = (message) => {
+  if (
+    String(message.sender?._id || message.sender) !==
+    String(user._id)
+  ) {
+    return;
+  }
 
+  setChats((prev) =>
+    prev.map((chat) =>
+      String(chat.lastMessageId) === String(message._id)
+        ? {
+            ...chat,
+            status: message.status,
+          }
+        : chat
+    )
+  );
+};
     socket.on(
       "unreadCountUpdated",
       handleUnreadUpdate
@@ -269,6 +296,10 @@ const moveChatToTop = (
       "receiveMessage",
       handleReceiveMessage
     );
+    socket.on(
+  "messageStatusUpdated",
+  handleMessageStatusUpdated
+);
 
     return () => {
       socket.off(
@@ -280,6 +311,10 @@ const moveChatToTop = (
         "receiveMessage",
         handleReceiveMessage
       );
+      socket.off(
+  "messageStatusUpdated",
+  handleMessageStatusUpdated
+);
     };
   }, [user?._id]);
 
@@ -550,8 +585,8 @@ const moveChatToTop = (
                       }`}
                     >
 
-                      {isTyping ? (
-  "typing..."
+{isTyping ? (
+  "typing"
 ) : chat.lastMessage === "This message was deleted" ||
   chat.lastMessage === "You deleted this message" ? (
   <>
@@ -560,12 +595,36 @@ const moveChatToTop = (
   </>
 ) : (
   <>
-    {String(chat.lastSender) === String(user._id) && "You: "}
+    {/* Sender prefix and message status */}
+    {String(chat.lastSender) === String(user._id) && (
+      <>
+        You:{" "}
 
+        {chat.status === "sending" ? (
+  <MdAccessTime className="sidebar-status-icon sending" />
+        ) : chat.status === "read" ? (
+          <MdDoneAll className="sidebar-status-icon read" />
+        ) : chat.status === "delivered" ? (
+          <MdDoneAll className="sidebar-status-icon" />
+        ) : (
+          <MdDone className="sidebar-status-icon" />
+        )}
+
+        {" "}
+      </>
+    )}
+
+    {/* Image preview icon */}
     {chat.lastMessageType === "image" && (
       <MdImage className="sidebar-image-icon" />
     )}
 
+    {/* Poll preview icon */}
+    {chat.lastMessageType === "poll" && (
+      <MdPoll className="sidebar-image-icon" />
+    )}
+
+    {/* Message preview text */}
     {chat.lastMessage}
   </>
 )}

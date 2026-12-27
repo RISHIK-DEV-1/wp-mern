@@ -455,19 +455,22 @@
 
 @media (min-width: 701px) {
   .attachment-popup {
-    position: fixed;
+    position: absolute;
 
-    left: 320px;
-    right: 40px;
-    bottom: 75px;
+    left: 0;
+    right: auto;
+    bottom: calc(100% + 12px);
 
-    width: auto;
+    width: 360px;
     min-width: 0;
-    max-width: none;
+    max-width: calc(100vw - 32px);
+
+    max-height: calc(100dvh - 120px);
+    overflow-y: auto;
 
     box-sizing: border-box;
 
-    transform-origin: bottom center;
+    transform-origin: bottom left;
   }
 
   .attachment-grid {

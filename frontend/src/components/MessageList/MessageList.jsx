@@ -14,6 +14,8 @@ import {
   MdBlock,
   MdImage,
   MdClose,
+  MdPoll,
+  MdAccessTime
 } from "react-icons/md";
 import MessageReactions from "./features/MessageReactions";
 import { MdStar } from "react-icons/md";
@@ -23,6 +25,7 @@ import { MdKeyboardDoubleArrowDown } from "react-icons/md";
 import { AuthContext } from "../../context/AuthContext";
 import ImageMessages from "./features/ImageMessages";
 import ImageViewer from "./features/ImageViewer";
+import PollMessage from "./features/PollMessage";
 import "./MessageList.css";
 
 export default function MessageList({
@@ -36,6 +39,7 @@ export default function MessageList({
   jumpToMessageId,
   retryUpload,
   cancelUpload,
+  onOpenPollDetails,
 }) {
   const { user } = useContext(AuthContext);
   const navigate = useNavigate();
@@ -172,11 +176,13 @@ const [imageViewerRequest, setImageViewerRequest] =
     socket.on("receiveMessage", handleUpdate);
     socket.on("messageStatusUpdated", handleUpdate);
     socket.on("messageReactionUpdated", handleUpdate);
+    socket.on("pollUpdated", handleUpdate);
 
     return () => {
       socket.off("receiveMessage", handleUpdate);
       socket.off("messageStatusUpdated", handleUpdate);
       socket.off("messageReactionUpdated", handleUpdate);
+      socket.off("pollUpdated", handleUpdate);
     };
   }, [selectedUser, setMessages]);
 
@@ -461,8 +467,8 @@ setTimeout(() => {
     case "sending":
       return (
         <span className="msg-status-icon">
-          ⏰
-        </span>
+  <MdAccessTime />
+</span>
       );
 
     case "sent":
@@ -907,11 +913,19 @@ const openImageViewer = (imageGroup, image) => {
             </>
           )}
         </div>
-      ) : (
-        <div className="reply-preview-text">
-          {message.replyTo?.text}
-        </div>
-      )}
+      ) : message.replyTo?.mediaType === "poll" ? (
+  <div className="reply-preview-media">
+    <MdPoll className="reply-preview-image-icon" />
+
+    <span className="reply-preview-text">
+      {message.replyTo?.poll?.question || "Poll"}
+    </span>
+  </div>
+) : (
+  <div className="reply-preview-text">
+    {message.replyTo?.text}
+  </div>
+)}
     </div>
 
     {/* Show thumbnail only for a single image */}
@@ -1007,12 +1021,35 @@ const openImageViewer = (imageGroup, image) => {
 />
 
 
-    {/* NORMAL TEXT MESSAGE */}
-    {message.mediaType !== "image" && message.text && (
-      <div className="message-content">
-        {message.text}
-      </div>
-    )}
+
+{/* POLL MESSAGE */}
+{message.mediaType === "poll" && (
+  <PollMessage
+    message={message}
+    currentUserId={user?._id}
+    currentUser={user}
+    selectionMode={selectedMessages.length > 0}
+    onPollUpdated={(updatedMessage) => {
+      setMessages((previousMessages) =>
+        previousMessages.map((item) =>
+          item._id === updatedMessage._id
+            ? updatedMessage
+            : item
+        )
+      );
+    }}
+  />
+)}
+
+
+{/* NORMAL TEXT MESSAGE */}
+{message.mediaType !== "image" &&
+  message.mediaType !== "poll" &&
+  message.text && (
+    <div className="message-content">
+      {message.text}
+    </div>
+  )}
   </>
 )}
 
@@ -1024,8 +1061,8 @@ const openImageViewer = (imageGroup, image) => {
   showQuickBar={selectedMessageId === message._id}
   onSendReaction={sendReaction}
 />
-          {/* TIME */}
 
+{/* TIME */}
 {!(message.mediaType === "image" && message.mediaUrl) && (
   <span className="message-time">
     {message.starredBy?.includes(user._id) && (
@@ -1045,8 +1082,36 @@ const openImageViewer = (imageGroup, image) => {
 
     {getStatusIcon(message)}
   </span>
+)}
 
-  )}
+{/* VIEW VOTES */}
+{message.mediaType === "poll" && (() => {
+  const hasVotes = (message.poll?.votes || []).length > 0;
+  const isDisabled =
+    !hasVotes || selectedMessages.length > 0;
+
+  return (
+    <div className="poll-view-votes-container">
+      <button
+        type="button"
+        className={`poll-view-votes-button ${
+          hasVotes ? "active" : "disabled"
+        }`}
+        disabled={isDisabled}
+        onClick={(event) => {
+          event.stopPropagation();
+
+          if (!isDisabled) {
+            onOpenPollDetails?.(message, contacts);
+          }
+        }}
+      >
+        View votes
+      </button>
+    </div>
+  );
+})()}
+
 
 
 

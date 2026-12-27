@@ -420,6 +420,21 @@
   vertical-align: middle;
   opacity: 0.8;
 }
+
+.sidebar-status-icon {
+  font-size: 14px;
+  vertical-align: middle;
+  margin-right: 1px;
+  color: #8696a0;
+}
+
+.sidebar-status-icon.read {
+  color: #53bdeb;
+}
+.sidebar-status-icon.sending {
+  font-size: 13px;
+  color: #8696a0;
+}
 /* ================= RESPONSIVE ================= */
 
 @media (max-width: 900px) {

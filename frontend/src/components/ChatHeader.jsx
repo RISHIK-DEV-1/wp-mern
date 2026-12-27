@@ -45,6 +45,7 @@ export default function ChatHeader({
   setSelectedMessages,
   setShowDeletePopup,
   openForwardScreen,
+  disableForward,
   handleToggleStar,
   starIconFilled,
   isContact,
@@ -179,12 +180,14 @@ const handleContactRemoved = () => {
               <MdDelete />
             </button>
 
-            <button
-              className="header-action-btn"
-              onClick={openForwardScreen}
-            >
-              <LuForward />
-            </button>
+             {!disableForward && (
+  <button
+    className="header-action-btn"
+    onClick={openForwardScreen}
+  >
+    <LuForward />
+  </button>
+)}
           </div>
         </>
       ) : (

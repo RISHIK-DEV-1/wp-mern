@@ -29,43 +29,63 @@ export const initSocket = (server) => {
       io.emit("onlineUsers", Array.from(onlineUsers.keys()));
     });
 
-    /* ================= SEND MESSAGE ================= */
+/* ================= SEND MESSAGE ================= */
 
-    socket.on("sendMessage", async (message) => {
-      try {
-        const receiverSocketId = onlineUsers.get(String(message.receiver));
-        const senderSocketId = onlineUsers.get(String(message.sender));
+socket.on("sendMessage", async (message) => {
+  try {
+    const receiverSocketId = onlineUsers.get(
+      String(message.receiver)
+    );
 
-        let updatedMessage = message;
+    const senderSocketId = onlineUsers.get(
+      String(message.sender)
+    );
 
-        if (receiverSocketId && message.status === "sent") {
-          updatedMessage = await Message.findByIdAndUpdate(
-            message._id,
-            { status: "delivered" },
-            { returnDocument: "after" }
-          ).populate("replyTo", "text sender");
-        } else {
-          updatedMessage = await Message.findById(message._id).populate(
-            "replyTo",
-            "text sender"
-          );
-        }
+    const replyFields =
+      "text sender mediaType mediaUrl mediaGroupId mediaGroupIndex mediaGroupCount deletedForEveryone poll";
 
-        if (receiverSocketId) {
-          io.to(receiverSocketId).emit("receiveMessage", updatedMessage);
-          io.to(receiverSocketId).emit("unreadCountUpdated");
-        }
+    let updatedMessage;
 
-        if (senderSocketId) {
-          io.to(senderSocketId).emit("receiveMessage", updatedMessage);
-          io.to(senderSocketId).emit("messageStatusUpdated", updatedMessage);
-        }
+    if (receiverSocketId && message.status === "sent") {
+      updatedMessage = await Message.findByIdAndUpdate(
+        message._id,
+        { status: "delivered" },
+        { returnDocument: "after" }
+      ).populate("replyTo", replyFields);
+    } else {
+      updatedMessage = await Message.findById(
+        message._id
+      ).populate("replyTo", replyFields);
+    }
 
-        io.emit("chatListUpdated");
-      } catch (error) {
-        console.log(error);
-      }
-    });
+    if (!updatedMessage) return;
+
+    if (receiverSocketId) {
+      io.to(receiverSocketId).emit(
+        "receiveMessage",
+        updatedMessage
+      );
+
+      io.to(receiverSocketId).emit("unreadCountUpdated");
+    }
+
+    if (senderSocketId) {
+      io.to(senderSocketId).emit(
+        "receiveMessage",
+        updatedMessage
+      );
+
+      io.to(senderSocketId).emit(
+        "messageStatusUpdated",
+        updatedMessage
+      );
+    }
+
+    io.emit("chatListUpdated");
+  } catch (error) {
+    console.log(error);
+  }
+});
 
     /* ================= MARK READ ================= */
 

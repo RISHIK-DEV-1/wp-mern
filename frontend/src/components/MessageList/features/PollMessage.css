@@ -1,0 +1,188 @@
+
+.poll-message {
+  width: 100%;
+  min-width: 220px;
+  color: #e9edef;
+}
+
+/* Question */
+.poll-message-question {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.poll-message-question svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+  font-size: 19px;
+  color: #00a884;
+}
+
+.poll-message-hint {
+  margin-top: 4px;
+  color: #8696a0;
+  font-size: 12px;
+}
+
+/* Options */
+.poll-message-options {
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+  margin-top: 15px;
+}
+
+.poll-message-option {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  width: 100%;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  cursor: pointer;
+  user-select: none;
+}
+
+.poll-message-option:focus-visible {
+  outline: 2px solid #00a884;
+  outline-offset: 4px;
+  border-radius: 4px;
+}
+
+/* Top row */
+.poll-option-content {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 24px;
+}
+
+/* Selection circle stays outside the progress bar */
+.poll-option-indicator {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  border: 1.5px solid #8696a0;
+  border-radius: 50%;
+  color: #ffffff;
+  font-size: 13px;
+}
+
+.poll-indicator-selected {
+  border-color: #25D366;
+  background: #25D366;
+}
+
+/* Option text */
+.poll-option-text {
+  flex: 1;
+  min-width: 0;
+  color: #e9edef;
+  font-size: 14px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+/* Avatars followed by count */
+.poll-option-results {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-shrink: 0;
+  gap: 7px;
+}
+
+.poll-option-avatars {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.poll-option-avatar {
+  display: block;
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+  object-fit: cover;
+  border: 2px solid #202c33;
+  border-radius: 50%;
+  background: #2a3942;
+}
+
+.poll-option-avatar + .poll-option-avatar {
+  margin-left: -7px;
+}
+
+.poll-option-count {
+  min-width: 9px;
+  color: #d1d7db;
+  font-size: 12px;
+  font-weight: 600;
+  text-align: right;
+}
+
+/* Slim progress bar aligned below option text */
+.poll-option-progress {
+  height: 7px;
+  margin-left: 27px;
+  overflow: hidden;
+  border-radius: 20px;
+  background: #3b4a54;
+}
+
+.poll-option-progress-fill {
+  height: 100%;
+  border-radius: 20px;
+  background: #00a884;
+  transition: width 0.35s ease;
+}
+
+/* Footer */
+.poll-message-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 10px;
+  margin-top: 13px;
+  color: #8696a0;
+  font-size: 11px;
+}
+
+.poll-private-label {
+  color: #aebac1;
+}
+
+.poll-message-error {
+  margin-top: 8px;
+  color: #ff8a8a;
+  font-size: 12px;
+}
+
+/* Received poll: ash-grey progress track */
+.message.received .poll-option-progress {
+  background: #3b4a54;
+}
+
+.message.received .poll-option-progress-fill {
+  background: #25D366;
+}
+
+/* Sent poll: pale-green progress track */
+.message.sent .poll-option-progress {
+  background: #A3B1A180
+}
+
+.message.sent .poll-option-progress-fill {
+  background:  #25D366;
+}
+

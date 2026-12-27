@@ -76,7 +76,10 @@ export const sendMessage = async (req, res) => {
       forwardCount,
       status: "sent",
     });
-
+   await message.populate(
+  "replyTo",
+  "text sender mediaType mediaUrl mediaGroupId mediaGroupIndex mediaGroupCount deletedForEveryone poll"
+);
     res.status(201).json(message);
   } catch (error) {
     res.status(500).json({
@@ -84,7 +87,269 @@ export const sendMessage = async (req, res) => {
     });
   }
 };
+/* ================= CREATE POLL ================= */
 
+export const createPoll = async (req, res) => {
+  try {
+    const {
+      sender,
+      receiver,
+      question,
+      options,
+      allowMultipleAnswers = true,
+      hideVoterNames = false,
+      endsAt = null,
+    } = req.body;
+
+    if (
+      !mongoose.isValidObjectId(sender) ||
+      !mongoose.isValidObjectId(receiver)
+    ) {
+      return res.status(400).json({
+        message: "Invalid sender or receiver",
+      });
+    }
+
+    if (
+      !question?.trim() ||
+      question.trim().length > 255
+    ) {
+      return res.status(400).json({
+        message: "Question is required and must not exceed 255 characters",
+      });
+    }
+
+    if (
+      !Array.isArray(options) ||
+      options.length < 2 ||
+      options.length > 12
+    ) {
+      return res.status(400).json({
+        message: "A poll must have between 2 and 12 options",
+      });
+    }
+
+    const cleanedOptions = options.map((option) =>
+      typeof option === "string" ? option.trim() : ""
+    );
+
+    if (
+      cleanedOptions.some(
+        (option) => !option || option.length > 100
+      )
+    ) {
+      return res.status(400).json({
+        message: "Each option must contain 1–100 characters",
+      });
+    }
+
+    const uniqueOptions = cleanedOptions.map((option) =>
+      option.toLowerCase()
+    );
+
+    if (new Set(uniqueOptions).size !== uniqueOptions.length) {
+      return res.status(400).json({
+        message: "Duplicate poll options are not allowed",
+      });
+    }
+
+    let pollEndsAt = null;
+
+    if (endsAt !== null) {
+      pollEndsAt = new Date(endsAt);
+
+      if (
+        Number.isNaN(pollEndsAt.getTime()) ||
+        pollEndsAt <= new Date()
+      ) {
+        return res.status(400).json({
+          message: "Poll deadline must be a valid future date",
+        });
+      }
+    }
+
+    const message = await Message.create({
+      sender,
+      receiver,
+      text: "",
+      mediaType: "poll",
+      poll: {
+        question: question.trim(),
+        options: cleanedOptions.map((text) => ({
+  _id: new mongoose.Types.ObjectId(),
+  text,
+})),
+        allowMultipleAnswers: Boolean(allowMultipleAnswers),
+        hideVoterNames: Boolean(hideVoterNames),
+        endsAt: pollEndsAt,
+        votes: [],
+      },
+      status: "sent",
+    });
+
+    return res.status(201).json(message);
+  } catch (error) {
+    return res.status(500).json({
+      message: error.message,
+    });
+  }
+};
+
+/* ================= VOTE IN POLL ================= */
+
+export const votePoll = async (req, res) => {
+  try {
+    const { messageId } = req.params;
+    const { userId, optionId } = req.body;
+
+    if (
+      !mongoose.isValidObjectId(messageId) ||
+      !mongoose.isValidObjectId(userId) ||
+      !mongoose.isValidObjectId(optionId)
+    ) {
+      return res.status(400).json({
+        message: "Invalid poll, user or option ID",
+      });
+    }
+
+    const message = await Message.findById(messageId);
+
+    if (!message || message.mediaType !== "poll" || !message.poll) {
+      return res.status(404).json({
+        message: "Poll not found",
+      });
+    }
+
+    if (
+      String(message.sender) !== String(userId) &&
+      String(message.receiver) !== String(userId)
+    ) {
+      return res.status(403).json({
+        message: "You are not a participant in this poll",
+      });
+    }
+
+    if (message.poll.endsAt && message.poll.endsAt <= new Date()) {
+      return res.status(400).json({
+        message: "Voting for this poll has ended",
+      });
+    }
+
+    const selectedOptionExists = message.poll.options.some(
+      (option) => String(option._id) === String(optionId)
+    );
+
+    if (!selectedOptionExists) {
+      return res.status(400).json({
+        message: "Invalid poll option",
+      });
+    }
+
+    let userVote = message.poll.votes.find(
+      (vote) => String(vote.user) === String(userId)
+    );
+
+    const now = new Date();
+
+    if (!userVote) {
+      message.poll.votes.push({
+        user: userId,
+        optionIds: [optionId],
+        optionVotedAt: [
+          {
+            optionId,
+            votedAt: now,
+          },
+        ],
+      });
+    } else {
+      if (!userVote.optionVotedAt) {
+        userVote.optionVotedAt = [];
+      }
+
+      const alreadySelected = userVote.optionIds.some(
+        (id) => String(id) === String(optionId)
+      );
+
+      if (!message.poll.allowMultipleAnswers) {
+        if (alreadySelected) {
+          // Remove the user's vote.
+          message.poll.votes = message.poll.votes.filter(
+            (vote) => String(vote.user) !== String(userId)
+          );
+        } else {
+          // Replace the previous selection.
+          userVote.optionIds = [optionId];
+
+          userVote.optionVotedAt = [
+            {
+              optionId,
+              votedAt: now,
+            },
+          ];
+        }
+      } else if (alreadySelected) {
+        // Remove this individual selection.
+        userVote.optionIds = userVote.optionIds.filter(
+          (id) => String(id) !== String(optionId)
+        );
+
+        userVote.optionVotedAt = userVote.optionVotedAt.filter(
+          (item) => String(item.optionId) !== String(optionId)
+        );
+
+        if (userVote.optionIds.length === 0) {
+          message.poll.votes = message.poll.votes.filter(
+            (vote) => String(vote.user) !== String(userId)
+          );
+        }
+      } else {
+        // Add another selection.
+        userVote.optionIds.push(optionId);
+
+        userVote.optionVotedAt.push({
+          optionId,
+          votedAt: now,
+        });
+      }
+    }
+
+    await message.save();
+
+    let updatedMessageQuery = Message.findById(messageId).populate(
+      "replyTo",
+      "text sender mediaType mediaUrl mediaGroupId mediaGroupIndex mediaGroupCount deletedForEveryone poll"
+    );
+
+    if (!message.poll.hideVoterNames) {
+      updatedMessageQuery = updatedMessageQuery.populate(
+        "poll.votes.user",
+        "name email avatar"
+      );
+    }
+
+    const updatedMessage = await updatedMessageQuery;
+
+    const senderSocketId = onlineUsers.get(String(message.sender));
+    const receiverSocketId = onlineUsers.get(String(message.receiver));
+
+    if (senderSocketId) {
+      ioInstance.to(senderSocketId).emit("pollUpdated", updatedMessage);
+    }
+
+    if (receiverSocketId) {
+      ioInstance.to(receiverSocketId).emit("pollUpdated", updatedMessage);
+    }
+
+    ioInstance.emit("chatListUpdated");
+
+    return res.json(updatedMessage);
+  } catch (error) {
+    return res.status(500).json({
+      message: error.message,
+    });
+  }
+};
 /* ================= SEND IMAGE MESSAGES ================= */
 
 export const sendImages = async (req, res) => {
@@ -326,7 +591,12 @@ export const sendImages = async (req, res) => {
       });
     }
 
-    return res.status(201).json([savedMessage]);
+    await savedMessage.populate(
+  "replyTo",
+  "text sender mediaType mediaUrl mediaGroupId mediaGroupIndex mediaGroupCount deletedForEveryone poll"
+);
+
+return res.status(201).json([savedMessage]);
   } catch (error) {
     if (savedMessage?._id) {
       await Message.deleteOne({ _id: savedMessage._id }).catch(() => null);
@@ -469,12 +739,22 @@ export const getMessages = async (req, res) => {
       },
     })
             .populate(
-        "replyTo",
-        "text sender mediaType mediaUrl mediaGroupId mediaGroupIndex mediaGroupCount deletedForEveryone"
-      )
+  "replyTo",
+  "text sender mediaType mediaUrl mediaGroupId mediaGroupIndex mediaGroupCount deletedForEveryone poll"
+)
       .populate("reactions.user", "name email avatar")
       .sort({ createdAt: 1 });
+    const pollsWithVisibleVoters = messages.filter(
+  (message) =>
+    message.mediaType === "poll" &&
+    message.poll &&
+    !message.poll.hideVoterNames
+);
 
+await Message.populate(pollsWithVisibleVoters, {
+  path: "poll.votes.user",
+  select: "name email avatar",
+});
     const firstUnread = messages.find(
       (msg) =>
         String(msg.sender) === String(receiverId) &&
@@ -662,24 +942,18 @@ export const getChatPreviews = async (req, res) => {
       if (!chats[otherUserId]) {
         const customName = contactMap.get(otherUserId);
 
-        let lastMessage = message.text;
+        let lastMessage = message.text || "";
 
-        if (message.deletedForEveryone) {
-          lastMessage =
-            String(message.sender._id) === String(userId)
-              ? "You deleted this message"
-              : "This message was deleted";
-        } else if (
-          message.mediaType === "image" &&
-          !message.text?.trim()
-        ) {
-          lastMessage = "Photo";
-        } else if (
-          message.mediaType === "image" &&
-          message.text?.trim()
-        ) {
-          lastMessage = message.text;
-        }
+if (message.deletedForEveryone) {
+  lastMessage =
+    String(message.sender._id) === String(userId)
+      ? "You deleted this message"
+      : "This message was deleted";
+} else if (message.mediaType === "image") {
+  lastMessage = message.text?.trim() || "Photo";
+} else if (message.mediaType === "poll") {
+  lastMessage = message.poll?.question || "Poll";
+}
 
         chats[otherUserId] = {
           user: {
@@ -692,6 +966,7 @@ export const getChatPreviews = async (req, res) => {
           lastMessageType: message.mediaType || "text",
           lastMessageTime: message.createdAt,
           lastSender: String(message.sender._id),
+          lastMessageId: message._id,
           status: message.status,
         };
       }
@@ -864,6 +1139,10 @@ export const getStarredMessages = async (req, res) => {
         select:
           "text sender mediaType mediaUrl mediaGroupId mediaGroupIndex mediaGroupCount deletedForEveryone",
       },
+      {
+    path: "poll.votes.user",
+    select: "name email avatar",
+  },
     ]);
 
     messages.sort(
@@ -984,7 +1263,11 @@ export const forwardMessages = async (req, res) => {
         message: "No messages found",
       });
     }
-
+    if (originalMessages.some((msg) => msg.mediaType === "poll")) {
+  return res.status(400).json({
+    message: "Polls cannot be forwarded",
+  });
+}
     const forwardedMessages = await Message.insertMany(
       originalMessages.map((msg) => ({
         sender,

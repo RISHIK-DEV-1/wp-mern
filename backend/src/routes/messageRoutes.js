@@ -4,6 +4,8 @@ import multer from "multer";
 
 import {
   sendMessage,
+  createPoll,
+  votePoll,
   sendImages,
   cancelImageUpload,
   getMessages,
@@ -66,7 +68,8 @@ const handleImageUpload = (req, res, next) => {
 /* ================= MESSAGE ROUTES ================= */
 
 router.post("/", sendMessage);
-
+router.post("/poll", createPoll);
+router.post("/poll/:messageId/vote", votePoll);
 router.post("/images", handleImageUpload, sendImages);
 router.post("/images/cancel", cancelImageUpload);
 

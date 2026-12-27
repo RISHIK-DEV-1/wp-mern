@@ -8,6 +8,8 @@ import React, {
 import ChatHeader from "./ChatHeader";
 import MessageList from "./MessageList/MessageList";
 import MessageInput from "./MessageInput";
+import PollComposer from "./MessageList/features/PollComposer";
+import PollDetails from "./MessageList/features/PollDetails";
 import socket from "../utils/socket";
 import { AuthContext } from "../context/AuthContext";
 import API from "../utils/axios";
@@ -41,7 +43,16 @@ const handleRegisterUploadHandlers = useCallback((handlers) => {
   messages.filter((m) =>
     selectedMessages.includes(m._id)
   );
- 
+ const [showPollComposer, setShowPollComposer] = useState(false);
+ const [selectedPollMessageId, setSelectedPollMessageId] =
+  useState(null);
+
+const [pollDetailsContacts, setPollDetailsContacts] =
+  useState([]);
+const selectedPollMessage = messages.find(
+  (message) =>
+    message._id === selectedPollMessageId
+);
   const starIconFilled =
   selectedMessageObjects.length > 0 &&
   selectedMessageObjects.every((message) =>
@@ -49,9 +60,11 @@ const handleRegisterUploadHandlers = useCallback((handlers) => {
       (id) => String(id) === String(user._id)
     )
   );
-
+  const containsPoll = selectedMessageObjects.some(
+  (message) => message.mediaType === "poll"
+);
   const openForwardScreen = () => {
-  if (selectedMessages.length === 0) return;
+  if (selectedMessages.length === 0 || containsPoll) return;
 
   navigate("/forward", {
     state: {
@@ -81,7 +94,15 @@ const canDeleteForEveryone =
     );
   });
 
+const handleOpenPollDetails = (message, contacts) => {
+  setSelectedPollMessageId(message._id);
+  setPollDetailsContacts(contacts || []);
+};
 
+const handleClosePollDetails = () => {
+  setSelectedPollMessageId(null);
+  setPollDetailsContacts([]);
+};
 
   /* ================= MESSAGE SYNC (LOCAL + OPTIMISTIC) ================= */
 
@@ -338,6 +359,7 @@ setTimeout(() => {
             handleToggleStar={handleToggleStar}
             starIconFilled={starIconFilled}
             isContact={selectedUser?.isContact === true}
+            disableForward={containsPoll}
           />
 
           <MessageList
@@ -350,7 +372,8 @@ setTimeout(() => {
             animatedStarIds={animatedStarIds}
             jumpToMessageId={jumpToMessageId}
             retryUpload={uploadHandlers?.retry}
-  cancelUpload={uploadHandlers?.cancel}
+            cancelUpload={uploadHandlers?.cancel}
+            onOpenPollDetails={handleOpenPollDetails}
           />
 
           <MessageInput
@@ -362,8 +385,24 @@ setTimeout(() => {
   onRegisterUploadHandlers={handleRegisterUploadHandlers}
   replyMessage={replyMessage}
   setReplyMessage={setReplyMessage}
+  onOpenPollComposer={() => setShowPollComposer(true)}
 />
 
+{showPollComposer && (
+  <PollComposer
+    selectedUser={selectedUser}
+    onMessageSent={handleNewMessage}
+    onClose={() => setShowPollComposer(false)}
+  />
+)}
+{selectedPollMessage && (
+  <PollDetails
+    message={selectedPollMessage}
+    contacts={pollDetailsContacts}
+    currentUser={user}
+    onClose={handleClosePollDetails}
+  />
+)}
           {showDeletePopup && (
   <>
     <div

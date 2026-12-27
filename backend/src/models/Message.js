@@ -1,4 +1,3 @@
-
 import mongoose from "mongoose";
 
 const reactionSchema = new mongoose.Schema(
@@ -13,6 +12,73 @@ const reactionSchema = new mongoose.Schema(
       required: true,
     },
   },
+  { _id: false }
+);
+
+const pollOptionSchema = new mongoose.Schema(
+  {
+    text: {
+      type: String,
+      required: true,
+      trim: true,
+      maxlength: 100,
+    },
+  },
+  { _id: true }
+);
+
+const pollSchema = new mongoose.Schema(
+  {
+    question: {
+      type: String,
+      required: true,
+      trim: true,
+      maxlength: 255,
+    },
+    options: {
+      type: [pollOptionSchema],
+      default: [],
+    },
+    allowMultipleAnswers: {
+      type: Boolean,
+      default: true,
+    },
+    hideVoterNames: {
+      type: Boolean,
+      default: false,
+    },
+    endsAt: {
+      type: Date,
+      default: null,
+    },
+    votes: [
+  {
+    user: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      required: true,
+    },
+    optionIds: [
+      {
+        type: mongoose.Schema.Types.ObjectId,
+        required: true,
+      },
+    ],
+    optionVotedAt: [
+      {
+        optionId: {
+          type: mongoose.Schema.Types.ObjectId,
+          required: true,
+        },
+        votedAt: {
+          type: Date,
+          default: Date.now,
+        },
+      },
+    ],
+  },
+],
+},
   { _id: false }
 );
 
@@ -38,8 +104,13 @@ const messageSchema = new mongoose.Schema(
 
     mediaType: {
       type: String,
-      enum: ["text", "image"],
+      enum: ["text", "image", "poll"],
       default: "text",
+    },
+
+    poll: {
+      type: pollSchema,
+      default: null,
     },
 
     mediaUrl: {
@@ -71,25 +142,26 @@ const messageSchema = new mongoose.Schema(
       type: Number,
       default: null,
     },
-   
+
     mediaGroupId: {
-  type: String,
-  default: null,
-  index: true,
-},
+      type: String,
+      default: null,
+      index: true,
+    },
 
-mediaGroupIndex: {
-  type: Number,
-  default: 0,
-  min: 0,
-},
+    mediaGroupIndex: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
 
-mediaGroupCount: {
-  type: Number,
-  default: 1,
-  min: 1,
-  max: 10,
-},
+    mediaGroupCount: {
+      type: Number,
+      default: 1,
+      min: 1,
+      max: 10,
+    },
+
     replyTo: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Message",
@@ -150,7 +222,10 @@ messageSchema.pre("validate", function () {
   if (this.mediaType === "image" && !this.mediaUrl) {
     throw new Error("Image URL is required");
   }
+
+  if (this.mediaType === "poll" && !this.poll) {
+    throw new Error("Poll data is required");
+  }
 });
 
 export default mongoose.model("Message", messageSchema);
-
